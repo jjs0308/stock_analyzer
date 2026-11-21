@@ -1,0 +1,22 @@
+# Python 캐시
+__pycache__/
+*.py[cod]
+
+# 가상환경
+venv/
+.venv/
+env/
+
+# 비밀 정보 (API 키 등을 추가하게 되면 여기에)
+.env
+*.key
+
+# OS / 에디터
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 바로가기
+*.lnk
