@@ -165,6 +165,33 @@
   .toc-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
   .toc-progress div { height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: var(--accent); }
 
+  /* ---- 오른쪽 로켓 (스크롤을 따라감) ---- */
+  .flight { position: fixed; top: 0; right: 0; bottom: 0; width: 56px; z-index: 15; pointer-events: none; }
+  .flight canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .flight-rail { position: absolute; left: 50%; top: var(--ft, 70px); bottom: var(--fb, 40px); width: 2px; transform: translateX(-50%);
+                 background: repeating-linear-gradient(to bottom, var(--border) 0 4px, transparent 4px 9px); }
+  .flight-trail { position: absolute; left: 0; top: 0; width: 100%; height: 0; border-radius: 2px;
+                  background: linear-gradient(to bottom, transparent, var(--accent)); }
+  .flight-mark { position: absolute; left: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; padding: 0; border-radius: 50%;
+                 background: var(--bg); border: 2px solid var(--border); pointer-events: auto; cursor: pointer;
+                 transition: border-color .25s, background .25s, transform .2s; }
+  .flight-mark.passed { border-color: var(--accent); background: var(--accent); }
+  .flight-mark:hover { transform: scale(1.35); }
+  .flight-mark::after { content: attr(data-label); position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+                        white-space: nowrap; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--card);
+                        border: 1px solid var(--border); color: var(--fg); opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .flight-mark:hover::after { opacity: 1; }
+  .rocket { position: absolute; left: 50%; top: 0; width: 30px; height: 60px; margin-left: -15px; padding: 0; border: none;
+            background: none; pointer-events: auto; cursor: pointer; will-change: transform; }
+  .rocket svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25));
+                animation: rocketBob 2.4s ease-in-out infinite; }
+  .rocket:hover svg { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)); }
+  .rocket .flame { transform-origin: 20px 58px; transform: scaleY(var(--fl, 1)); }
+  .rocket .flame-in { transform-origin: 20px 58px; animation: flicker .09s infinite alternate; }
+  @keyframes flicker { to { transform: scaleY(.78) scaleX(.86); } }
+  @keyframes rocketBob { 50% { transform: translateY(-3px); } }
+  .rk-red { fill: var(--up); } .rk-win { fill: var(--accent); } .rk-band { fill: var(--accent); opacity: .85; }
+
   /* ---- 차트 선 그리기 ---- */
   .pre-draw .scatterlayer path.js-line, .pre-draw .scatterlayer path.js-fill { opacity: 0; }
 
@@ -173,6 +200,7 @@
     .hero-text > *, #loadbar::before, .sk-line::after, .sk-block::after, .sk-cell::after { animation: none; }
     #results > section.reveal { opacity: 1; transform: none; }
     .toc-pill { transition: none; }
+    .rocket svg, .rocket .flame-in { animation: none; }
   }
 </style>
 </head>
@@ -496,6 +524,34 @@
     </section>
   </div>
 </main>
+
+<div id="flight" class="flight" hidden>
+  <canvas id="flightFx" aria-hidden="true"></canvas>
+  <div class="flight-rail" aria-hidden="true"><div class="flight-trail" id="flightTrail"></div></div>
+  <div id="flightMarks"></div>
+  <button type="button" class="rocket" id="rocket" title="맨 위로 (발사!)" aria-label="맨 위로">
+    <svg viewBox="0 0 40 80" aria-hidden="true">
+      <defs>
+        <linearGradient id="rkBody" x1="0" x2="1"><stop offset="0" stop-color="#dfe4ee"/><stop offset=".55" stop-color="#ffffff"/><stop offset="1" stop-color="#b9c1d0"/></linearGradient>
+        <linearGradient id="rkFlame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c2"/><stop offset=".35" stop-color="#ffb020"/><stop offset="1" stop-color="#ff4d1a" stop-opacity="0"/></linearGradient>
+        <clipPath id="rkClip"><path d="M20 2 C30 12 32 28 30 54 L10 54 C8 28 10 12 20 2 Z"/></clipPath>
+      </defs>
+      <g class="flame"><g class="flame-in">
+        <path d="M13 57 Q20 86 27 57 Z" fill="url(#rkFlame)"/>
+        <path d="M16.5 57 Q20 72 23.5 57 Z" fill="#fffbe6"/>
+      </g></g>
+      <path class="rk-red" d="M10 40 L2 54 L2 59 L12 53 Z"/>
+      <path class="rk-red" d="M30 40 L38 54 L38 59 L28 53 Z"/>
+      <rect x="13.5" y="53" width="13" height="5" rx="1.5" fill="#5b6270"/>
+      <path d="M20 2 C30 12 32 28 30 54 L10 54 C8 28 10 12 20 2 Z" fill="url(#rkBody)" stroke="rgba(0,0,0,.18)" stroke-width=".8"/>
+      <rect class="rk-red" x="0" y="0" width="40" height="15" clip-path="url(#rkClip)"/>
+      <rect class="rk-band" x="0" y="44" width="40" height="3.5" clip-path="url(#rkClip)"/>
+      <circle class="rk-win" cx="20" cy="28" r="5.5" stroke="#fff" stroke-width="2"/>
+      <circle cx="18.2" cy="26.3" r="1.6" fill="#fff" opacity=".7"/>
+      <path class="rk-red" d="M18.6 42 L21.4 42 L21.4 55 L18.6 55 Z"/>
+    </svg>
+  </button>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -1442,6 +1498,97 @@ function playDraw(el) {
   el.querySelectorAll('.scatterlayer path.js-fill').forEach(p =>
     p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 500, fill: 'backwards' }));
 }
+
+// ---- 오른쪽 로켓: 스크롤 위치를 살짝 늦게 따라가고, 움직이는 방향으로 머리를 돌리며 연기를 뿜는다 ----
+const flight = (() => {
+  const box = $('flight'), rocket = $('rocket'), fx = $('flightFx'), ctx = fx.getContext('2d');
+  const TOP = 70, BOTTOM = 44, W = 56, TAIL = 26;
+  let y = null, angle = 0, targetAngle = 0, raf = 0, lastT = 0, marks = [], parts = [], smoke = '#999', fire = '#ffb020';
+  const maxScroll = () => Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  const trackH = () => Math.max(1, innerHeight - TOP - BOTTOM);
+  const progress = () => Math.min(1, Math.max(0, scrollY / maxScroll()));
+
+  function layout() {
+    // 결과가 있고, 오른쪽 여백이 로켓이 들어갈 만큼 넓을 때만 보인다 (내용을 가리지 않게)
+    const results = $('results');
+    const gutter = document.documentElement.clientWidth - results.getBoundingClientRect().right;
+    box.hidden = results.hidden || gutter < W - 6;
+    if (box.hidden) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    fx.width = W * dpr; fx.height = innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    box.style.setProperty('--ft', TOP + 'px');
+    box.style.setProperty('--fb', BOTTOM + 'px');
+    smoke = css('--muted');
+    // 섹션 점: 그 섹션이 화면 맨 위에 올 때의 스크롤 위치에 찍는다
+    const ms = maxScroll(), th = trackH();
+    $('flightMarks').innerHTML = '';
+    marks = [...$('toc').querySelectorAll('a')].filter(a => !a.hidden).map(a => {
+      const sec = document.getElementById(a.hash.slice(1));
+      if (!sec || sec.hidden) return null;
+      const frac = Math.min(1, Math.max(0, (sec.offsetTop - 56) / ms));
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'flight-mark'; b.tabIndex = -1;
+      b.dataset.label = a.textContent; b.setAttribute('aria-label', a.textContent);
+      b.style.top = (TOP + frac * th) + 'px';
+      b.addEventListener('click', () => a.click());
+      $('flightMarks').append(b);
+      return { el: b, frac };
+    }).filter(Boolean);
+    kick();
+  }
+
+  function kick() {
+    if (!raf && !box.hidden) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+
+  function tick(now) {
+    raf = 0;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+    lastT = now;
+    const p = progress(), target = TOP + p * trackH();
+    if (y == null || REDUCED) y = target;
+    const prev = y;
+    y += (target - y) * (1 - Math.pow(0.0015, dt));   // 프레임 속도와 상관없이 같은 정도로 늦게 따라간다
+    const v = (y - prev) / dt;                          // 화면상 속도 (px/초), +면 아래로
+    if (Math.abs(v) > 25) targetAngle = v > 0 ? 180 : 0;
+    else if (p < 0.005) targetAngle = 0;                // 맨 위에서는 발사대처럼 위를 본다
+    angle = REDUCED ? targetAngle : angle + (targetAngle - angle) * (1 - Math.pow(0.003, dt));
+    const lean = REDUCED ? 0 : Math.max(-10, Math.min(10, v / 120)) * (targetAngle ? -1 : 1) * 0.6;
+    rocket.style.transform = `translateY(${y - 30}px) rotate(${angle + lean}deg)`;
+    rocket.style.setProperty('--fl', (0.75 + Math.min(1.4, Math.abs(v) / 700)).toFixed(3));
+    $('flightTrail').style.height = Math.max(0, y - TOP) + 'px';
+    for (const m of marks) m.el.classList.toggle('passed', p >= m.frac - 0.002);
+
+    // 연기: 빠르게 움직일수록 많이, 꼬리(분사구) 쪽에서 반대 방향으로 퍼진다
+    if (!REDUCED && Math.abs(v) > 50) {
+      const rad = angle * Math.PI / 180, tx = W / 2 - TAIL * Math.sin(rad), ty = y + TAIL * Math.cos(rad);
+      const n = Math.min(4, 1 + Math.floor(Math.abs(v) / 500));
+      for (let i = 0; i < n && parts.length < 160; i++) parts.push({
+        x: tx + (Math.random() - 0.5) * 4, y: ty, vx: (Math.random() - 0.5) * 30,
+        vy: Math.cos(rad) * (30 + Math.random() * 50), r: 1.5 + Math.random() * 2, life: 0, max: 0.5 + Math.random() * 0.6,
+      });
+    }
+    ctx.clearRect(0, 0, W, innerHeight);
+    parts = parts.filter(q => (q.life += dt) < q.max);
+    for (const q of parts) {
+      q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; q.vy *= 0.94; q.r += dt * 9;
+      const k = q.life / q.max;
+      ctx.globalAlpha = (1 - k) * (k < 0.15 ? 0.9 : 0.35);
+      ctx.fillStyle = k < 0.15 ? fire : smoke;
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (Math.abs(target - y) > 0.3 || Math.abs(targetAngle - angle) > 0.5 || parts.length) raf = requestAnimationFrame(tick);
+  }
+
+  rocket.addEventListener('click', () => scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }));
+  addEventListener('scroll', kick, { passive: true });
+  addEventListener('resize', layout);
+  new ResizeObserver(() => layout()).observe($('results'));   // 결과가 그려지거나 섹션 높이가 바뀌면 점 위치를 다시 계산
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', layout);
+  return { layout };
+})();
 
 const volBadge = v => !v ? '<span class="badge no">자료 없음</span>'
   : v.surged ? `<span class="badge yes">예 · ${v.episodes.length}회</span>` : '<span class="badge no">아니오</span>';
