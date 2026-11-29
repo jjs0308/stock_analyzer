@@ -48,13 +48,12 @@ python server.py
 앱 창을 닫으면 서버도 함께 종료되고, 이미 실행 중이면 창만 새로 엽니다.
 
 ### 미국 종목 EPS 설정 (선택)
-미국 종목의 EPS·PEG는 SEC EDGAR에서 받아오는데, SEC는 요청에 연락처(이메일)를 요구합니다.
-주소가 코드에 남지 않도록 환경 변수로 설정합니다. 설정하지 않으면 미국 종목 EPS·PEG만 비어 있고 나머지 기능은 그대로 동작합니다.
+미국 종목의 EPS·PEG는 SEC EDGAR에서 받아오는데, SEC는 자동 요청에 연락처(이메일)를 요구합니다.
+앱 오른쪽 위 **⚙ 설정**에서 각자 자신의 이메일을 입력하세요. 입력한 주소는 그 PC의
+`%LOCALAPPDATA%\StockAnalyzer\settings.json`에만 저장되고(저장소에는 올라가지 않음) SEC 요청에만 쓰입니다.
+입력하지 않으면 미국 종목 EPS·PEG만 비어 있고 나머지 기능은 그대로 동작합니다.
 
-```bat
-setx STOCK_ANALYZER_SEC_CONTACT "your-email@example.com"
-```
-설정한 뒤 앱을 다시 실행하면 적용됩니다.
+환경 변수 `STOCK_ANALYZER_SEC_CONTACT`로도 지정할 수 있습니다(화면에서 입력한 값이 우선).
 
 ## 폴더 구조
 
@@ -70,13 +69,14 @@ stock_analyzer/
 └── run.bat          # Windows 실행 스크립트 (콘솔 표시)
 ```
 
-API: `/api/search` (종목 검색), `/api/analyze` (분석), `/api/calibrate` (나스닥 검증 시작·진행 상황), `/api/ping` (실행 확인)
+API: `/api/search` (종목 검색), `/api/analyze` (분석), `/api/calibrate` (나스닥 검증 시작·진행 상황), `/api/settings` (설정 조회·저장), `/api/ping` (실행 확인)
 
 ### 저장되는 파일
 `%LOCALAPPDATA%\StockAnalyzer\` 아래에 저장됩니다.
 
 | 파일 | 내용 |
 |---|---|
+| `settings.json` | 설정 (SEC 연락처 이메일) |
 | `target_history.json` | 종목별 월별 증권사 목표주가 이력 |
 | `eps_quarterly.json` | 한국 종목 분기 EPS 실적 (네이버는 최근 5분기만 제공해서 쌓아 둠) |
 | `sec_tickers.json` | 미국 티커 → SEC CIK 목록 (7일 캐시) |

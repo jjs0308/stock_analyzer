@@ -44,10 +44,40 @@ _cache_lock = threading.Lock()
 TARGET_FILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "StockAnalyzer" / "target_history.json"
 _target_lock = threading.Lock()
 # SEC EDGAR는 자동 요청에 연락처(이메일)가 담긴 User-Agent를 요구한다.
-# 주소가 공개 저장소에 올라가지 않도록 코드에 적지 않고 환경 변수 STOCK_ANALYZER_SEC_CONTACT 에서 읽는다
-# (설정: 명령 프롬프트에서 setx STOCK_ANALYZER_SEC_CONTACT "내 이메일"). 없으면 미국 종목 EPS(SEC)를 건너뛴다.
-SEC_CONTACT = os.environ.get("STOCK_ANALYZER_SEC_CONTACT", "").strip()
-SEC_USER_AGENT = f"StockAnalyzer/1.0 {SEC_CONTACT}"
+# 주소가 공개 저장소에 올라가지 않도록 코드에 적지 않고, 각 PC에서 앱 화면(⚙ 설정)으로 입력받아
+# settings.json 에 저장한다. 환경 변수 STOCK_ANALYZER_SEC_CONTACT 도 읽는다(설정 파일이 우선).
+# 둘 다 없으면 미국 종목 EPS(SEC)를 건너뛴다.
+SETTINGS_FILE = TARGET_FILE.parent / "settings.json"
+_settings_lock = threading.Lock()
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _load_settings():
+    try:
+        return json.loads(SETTINGS_FILE.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def sec_contact():
+    """SEC 요청에 쓸 연락처. 설정 파일 → 환경 변수 순서."""
+    return (_load_settings().get("sec_contact") or os.environ.get("STOCK_ANALYZER_SEC_CONTACT", "")).strip()
+
+
+def set_sec_contact(email):
+    """화면에서 입력한 SEC 연락처를 이 PC에만 저장한다. 빈 값이면 지운다."""
+    email = (email or "").strip()
+    if email and (len(email) > 254 or not _EMAIL_RE.match(email)):
+        raise ValueError("이메일 형식이 올바르지 않습니다.")
+    with _settings_lock:
+        settings = _load_settings()
+        if email:
+            settings["sec_contact"] = email
+        else:
+            settings.pop("sec_contact", None)
+        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.write_text(json.dumps(settings, ensure_ascii=False, indent=2), "utf-8")
+    return email
 SEC_TICKER_FILE = TARGET_FILE.parent / "sec_tickers.json"  # 티커 → CIK 목록, 7일마다 새로 받음
 _sec_lock = threading.Lock()
 # 조회할 때마다 쌓아 두는 한국 종목 분기 EPS 실적: {종목코드: {"YYYY/MM": EPS}}
@@ -375,9 +405,10 @@ def _eps_quarterly_kr(code, html):
 
 
 def _sec_json(url):
-    if not SEC_CONTACT:  # 연락처 없이 요청하면 SEC가 거부하므로 아예 보내지 않는다
+    contact = sec_contact()
+    if not contact:  # 연락처 없이 요청하면 SEC가 거부하므로 아예 보내지 않는다
         return None
-    body = _request(url, 20, "application/json", SEC_USER_AGENT)
+    body = _request(url, 20, "application/json", f"StockAnalyzer/1.0 {contact}")
     return None if body is None else json.loads(body)
 
 
@@ -600,7 +631,7 @@ def _fundamentals_us(code):
             warning = "네이버의 EPS·BPS가 현재 주가와 단위가 맞지 않아(다른 주식 종류 기준 등) PER·S-RIM 계산에서 제외했습니다."
     return {
         "warning": warning,
-        "sec_missing": not SEC_CONTACT,  # 화면에서 'SEC 연락처 설정 필요' 안내를 띄운다
+        "sec_missing": not sec_contact(),  # 화면에서 'SEC 연락처 설정 필요' 안내를 띄운다
         "eps_history": eps_history,
         "eps_quarterly": eps_quarterly,
         "monthly_close": _monthly_close(code) if eps_history else {},

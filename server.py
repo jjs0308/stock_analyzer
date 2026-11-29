@@ -132,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (Path(__file__).parent / "app.ico").read_bytes(), "image/x-icon")
         elif url.path == "/api/ping":
             self._send(200, json.dumps({"app": APP_ID}).encode(), "application/json")
+        elif url.path == "/api/settings":
+            self._json(200, {"sec_contact": data.sec_contact()})
         elif url.path == "/api/search":
             query = parse_qs(url.query).get("q", [""])[0]
             body = json.dumps({"items": data.search(query)}, ensure_ascii=False).encode("utf-8")
@@ -150,6 +152,24 @@ class Handler(BaseHTTPRequestHandler):
             self._send(status, payload, "application/json; charset=utf-8")
         else:
             self._send(404, b"Not found", "text/plain")
+
+    def do_POST(self):
+        # 설정 저장. JSON 요청만 받아서 다른 웹사이트가 몰래 값을 바꾸지 못하게 한다(브라우저가 사전 확인 요청을 보내는데 이 서버는 허용하지 않음)
+        if urlparse(self.path).path != "/api/settings":
+            return self._send(404, b"Not found", "text/plain")
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            return self._json(415, {"error": "JSON 요청만 받습니다."})
+        try:
+            length = min(int(self.headers.get("Content-Length", 0)), 4096)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            self._json(200, {"sec_contact": data.set_sec_contact(body.get("sec_contact"))})
+        except (ValueError, AttributeError) as e:
+            self._json(400, {"error": str(e) or "요청 형식이 올바르지 않습니다."})
+        except OSError as e:
+            self._json(500, {"error": f"설정을 저장하지 못했습니다: {e}"})
+
+    def _json(self, status, body):
+        self._send(status, json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _send(self, status, payload, content_type):
         self.send_response(status)

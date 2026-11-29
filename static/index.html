@@ -112,6 +112,22 @@
   .hero-text > p { animation-delay: .15s; }
   @keyframes heroIn { from { opacity: 0; transform: translateY(14px); } }
 
+  /* ---- 설정 ---- */
+  .settings-btn { position: absolute; top: 14px; right: 18px; z-index: 2; cursor: pointer; padding: 6px 12px; font-size: 13px;
+                  background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: blur(6px); }
+  .settings-btn:hover { border-color: var(--accent); }
+  dialog.settings { width: min(460px, calc(100vw - 32px)); padding: 20px 22px; border: 1px solid var(--border); border-radius: 12px;
+                    background: var(--card); color: var(--fg); box-shadow: 0 20px 50px -12px rgba(0,0,0,.35); }
+  dialog.settings::backdrop { background: rgba(10,12,18,.45); backdrop-filter: blur(2px); }
+  dialog.settings[open] { animation: dlgIn .25s cubic-bezier(.2,.7,.2,1); }
+  @keyframes dlgIn { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+  dialog.settings h2 { margin: 0 0 14px; font-size: 17px; }
+  dialog.settings .hint { line-height: 1.6; margin: 6px 0 0; }
+  dialog.settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  dialog.settings .actions button { cursor: pointer; padding: 7px 14px; }
+  #setMsg { min-height: 18px; margin-top: 8px; font-size: 12px; }
+  .note .inline-btn { margin-left: 8px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+
   /* ---- 섹션 카드 등장 ---- */
   #results > section.reveal { opacity: 0; transform: translateY(28px); }
   #results > section.reveal.in { opacity: 1; transform: none;
@@ -162,8 +178,25 @@
 </head>
 <body>
 <div id="loadbar" hidden></div>
+<dialog class="settings" id="settingsDlg">
+  <form method="dialog" id="settingsForm">
+    <h2>설정</h2>
+    <label>SEC 연락처 이메일 (미국 종목 EPS·PEG용)
+      <input type="email" id="secContact" placeholder="name@example.com" autocomplete="email" maxlength="254">
+    </label>
+    <p class="hint">미국 증권거래위원회(SEC)는 공시 데이터를 자동으로 받는 프로그램에 연락처를 요구합니다.
+      입력한 주소는 이 PC(<code>%LOCALAPPDATA%\StockAnalyzer\settings.json</code>)에만 저장되고, SEC 요청에만 쓰입니다.
+      비워 두고 저장하면 지워지며, 미국 종목 EPS·PEG만 표시되지 않습니다.</p>
+    <div id="setMsg"></div>
+    <div class="actions">
+      <button type="button" id="setCancel">취소</button>
+      <button type="submit" class="primary" id="setSave">저장</button>
+    </div>
+  </form>
+</dialog>
 <header class="hero" id="hero">
   <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <button type="button" class="settings-btn" id="settingsBtn">⚙ 설정</button>
   <div class="hero-text">
     <h1>주식 수익률 분석기</h1>
     <p>한국·미국 종목의 기간 수익률 분석, 종목 비교, 과거 데이터 기반 수익률 시뮬레이션</p>
@@ -898,7 +931,50 @@ function epsStats(s, freq = epsFreq()) {
   return { rows, first, last, cagr, lastG: last && last.g, nextG: est[0] && est[0].g, next: est[0] };
 }
 
-const SEC_MISSING_TEXT = '미국 종목 EPS는 SEC 연락처 설정이 필요합니다. 명령 프롬프트에서 setx STOCK_ANALYZER_SEC_CONTACT "내 이메일" 을 실행한 뒤 앱을 다시 켜세요. (README 참고)';
+const SEC_MISSING_TEXT = '미국 종목 EPS를 보려면 SEC 연락처 이메일이 필요합니다. 오른쪽 위 ⚙ 설정에서 입력하세요.';
+// 안내 문구 옆에 '이메일 입력' 버튼을 붙인다 (SEC 연락처가 없어 비어 있을 때만)
+function secHint(el, s) {
+  if (!s.fundamentals?.sec_missing) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'inline-btn'; b.textContent = '이메일 입력';
+  b.addEventListener('click', openSettings);
+  el.append(b);
+}
+
+// ---- 설정 (SEC 연락처) ----
+async function openSettings() {
+  $('setMsg').textContent = '';
+  $('setMsg').className = '';
+  try {
+    const res = await fetch('/api/settings');
+    $('secContact').value = (await res.json()).sec_contact || '';
+  } catch (_) {}
+  $('settingsDlg').showModal();
+  $('secContact').focus();
+}
+$('settingsBtn').addEventListener('click', openSettings);
+$('setCancel').addEventListener('click', () => $('settingsDlg').close());
+$('settingsForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('setSave').disabled = true;
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sec_contact: $('secContact').value }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || '저장하지 못했습니다.');
+    $('settingsDlg').close();
+    // 미국 종목 EPS가 비어 있던 결과라면 바로 다시 분석해 채운다
+    if (DATA && DATA.series.some(s => s.fundamentals?.sec_missing) && json.sec_contact) $('form').requestSubmit();
+    else setStatus(json.sec_contact ? 'SEC 연락처를 저장했습니다.' : 'SEC 연락처를 지웠습니다.');
+  } catch (err) {
+    $('setMsg').textContent = err.message;
+    $('setMsg').className = 'up';
+  } finally {
+    $('setSave').disabled = false;
+  }
+});
 const epsEmptyText = s => !s.fundamentals ? '지수·ETF는 EPS가 없습니다 (또는 재무 지표 조회 실패).'
   : /^\d[0-9A-Z]{5}$/.test(s.input) ? 'EPS 이력을 불러오지 못했습니다.'
   : s.fundamentals.sec_missing ? SEC_MISSING_TEXT
@@ -938,7 +1014,7 @@ function renderEps(s) {
   const st = epsStats(s), cur = s.currency;
   $('epsEmpty').hidden = !!st.rows.length;
   $('epsChart').hidden = !st.rows.length;
-  if (!st.rows.length) { $('epsEmpty').textContent = `${fullName(s)}: ${epsEmptyText(s)}`; return; }
+  if (!st.rows.length) { $('epsEmpty').textContent = `${fullName(s)}: ${epsEmptyText(s)}`; secHint($('epsEmpty'), s); return; }
   const Q = epsFreq() === 'Q';
   const x = st.rows.map(epsTick);
   const showText = st.rows.length <= 12;  // 막대가 많으면 숫자는 마우스를 올렸을 때만
@@ -1051,7 +1127,7 @@ function renderPeg(s) {
   const rows = pegRows(s);
   $('pegEmpty').hidden = rows.length > 0;
   $('pegChart').hidden = !rows.length;
-  if (!rows.length) { $('pegEmpty').textContent = `${fullName(s)}: ${pegEmptyText(s)}`; return; }
+  if (!rows.length) { $('pegEmpty').textContent = `${fullName(s)}: ${pegEmptyText(s)}`; secHint($('pegEmpty'), s); return; }
   const accent = css('--accent'), x = rows.map(r => r.label);
   const vals = rows.map(r => r.peg == null ? null : Math.min(r.peg, PEG_CAP));
   const lastActual = rows.map(r => !r.estimate).lastIndexOf(true);
