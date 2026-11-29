@@ -162,7 +162,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = min(int(self.headers.get("Content-Length", 0)), 4096)
             body = json.loads(self.rfile.read(length) or b"{}")
-            self._json(200, {"sec_contact": data.set_sec_contact(body.get("sec_contact"))})
+            email, check = data.set_sec_contact(body.get("sec_contact"))
+            self._json(200, {"sec_contact": email, "check": check})
         except (ValueError, AttributeError) as e:
             self._json(400, {"error": str(e) or "요청 형식이 올바르지 않습니다."})
         except OSError as e:

@@ -932,11 +932,14 @@ function epsStats(s, freq = epsFreq()) {
 }
 
 const SEC_MISSING_TEXT = '미국 종목 EPS를 보려면 SEC 연락처 이메일이 필요합니다. 오른쪽 위 ⚙ 설정에서 입력하세요.';
-// 안내 문구 옆에 '이메일 입력' 버튼을 붙인다 (SEC 연락처가 없어 비어 있을 때만)
+const SEC_REJECTED_TEXT = 'SEC가 설정한 연락처 이메일을 받아들이지 않았습니다(HTTP 403). ⚙ 설정에서 Gmail 등 다른 주소를 입력하세요.';
+const secNeedsInput = s => s.fundamentals?.sec_missing || s.fundamentals?.sec_rejected;
+const secText = s => s.fundamentals.sec_rejected ? SEC_REJECTED_TEXT : SEC_MISSING_TEXT;
+// 안내 문구 옆에 '이메일 입력' 버튼을 붙인다 (SEC 연락처가 없거나 거부돼 비어 있을 때만)
 function secHint(el, s) {
-  if (!s.fundamentals?.sec_missing) return;
+  if (!secNeedsInput(s)) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'inline-btn'; b.textContent = '이메일 입력';
+  b.type = 'button'; b.className = 'inline-btn'; b.textContent = s.fundamentals.sec_rejected ? '이메일 바꾸기' : '이메일 입력';
   b.addEventListener('click', openSettings);
   el.append(b);
 }
@@ -957,6 +960,7 @@ $('setCancel').addEventListener('click', () => $('settingsDlg').close());
 $('settingsForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('setSave').disabled = true;
+  if ($('secContact').value.trim()) { $('setMsg').textContent = 'SEC에 이 주소가 받아들여지는지 확인하는 중…'; $('setMsg').className = 'hint'; }
   try {
     const res = await fetch('/api/settings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -966,8 +970,10 @@ $('settingsForm').addEventListener('submit', async e => {
     if (!res.ok) throw new Error(json.error || '저장하지 못했습니다.');
     $('settingsDlg').close();
     // 미국 종목 EPS가 비어 있던 결과라면 바로 다시 분석해 채운다
-    if (DATA && DATA.series.some(s => s.fundamentals?.sec_missing) && json.sec_contact) $('form').requestSubmit();
-    else setStatus(json.sec_contact ? 'SEC 연락처를 저장했습니다.' : 'SEC 연락처를 지웠습니다.');
+    if (DATA && DATA.series.some(secNeedsInput) && json.sec_contact) $('form').requestSubmit();
+    else setStatus(!json.sec_contact ? 'SEC 연락처를 지웠습니다.'
+      : json.check === 'ok' ? 'SEC 연락처를 저장했습니다 (SEC 확인 완료).'
+      : 'SEC 연락처를 저장했습니다. (인터넷 문제로 SEC 확인은 하지 못했습니다)', json.check === 'ok' ? '' : 'warn');
   } catch (err) {
     $('setMsg').textContent = err.message;
     $('setMsg').className = 'up';
@@ -977,7 +983,7 @@ $('settingsForm').addEventListener('submit', async e => {
 });
 const epsEmptyText = s => !s.fundamentals ? '지수·ETF는 EPS가 없습니다 (또는 재무 지표 조회 실패).'
   : /^\d[0-9A-Z]{5}$/.test(s.input) ? 'EPS 이력을 불러오지 못했습니다.'
-  : s.fundamentals.sec_missing ? SEC_MISSING_TEXT
+  : secNeedsInput(s) ? secText(s)
   : 'SEC 공시에서 EPS를 찾지 못했습니다 (외국 기업의 20-F 공시, ETF 등은 제외되거나 SEC 응답 실패).';
 
 function renderEpsTable(series) {
@@ -1096,7 +1102,7 @@ function pegNow(s, rows = pegRows(s)) {
 const pegText = r => r.peg == null ? `<span class="hint">${r.reason || '-'}</span>` : r.peg < 1 ? `<b>${r.peg.toFixed(2)}</b>` : r.peg.toFixed(2);
 const pegSub = r => `${r.per == null ? '-' : r.per.toFixed(1) + '배'} · ${r.g == null ? '-' : pct(r.g, 0)}`;  // PER · EPS 성장률
 const pegEmptyText = s => !s.fundamentals ? '지수·ETF는 PEG를 계산할 수 없습니다.'
-  : s.fundamentals.sec_missing ? SEC_MISSING_TEXT : 'EPS 이력이 없어 PEG를 계산할 수 없습니다.';
+  : secNeedsInput(s) ? secText(s) : 'EPS 이력이 없어 PEG를 계산할 수 없습니다.';
 
 function renderPegTable(series) {
   const all = series.map(s => pegRows(s));

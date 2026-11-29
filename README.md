@@ -52,6 +52,7 @@ python server.py
 앱 오른쪽 위 **⚙ 설정**에서 각자 자신의 이메일을 입력하세요. 입력한 주소는 그 PC의
 `%LOCALAPPDATA%\StockAnalyzer\settings.json`에만 저장되고(저장소에는 올라가지 않음) SEC 요청에만 쓰입니다.
 입력하지 않으면 미국 종목 EPS·PEG만 비어 있고 나머지 기능은 그대로 동작합니다.
+저장할 때 SEC에 실제로 받아들여지는 주소인지 확인하며, 거부되는 주소(예: 네이버 메일)는 저장되지 않으니 Gmail 등 다른 주소를 쓰세요.
 
 환경 변수 `STOCK_ANALYZER_SEC_CONTACT`로도 지정할 수 있습니다(화면에서 입력한 값이 우선).
 

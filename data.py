@@ -65,10 +65,22 @@ def sec_contact():
 
 
 def set_sec_contact(email):
-    """화면에서 입력한 SEC 연락처를 이 PC에만 저장한다. 빈 값이면 지운다."""
+    """화면에서 입력한 SEC 연락처를 이 PC에만 저장한다. 빈 값이면 지운다.
+    저장하기 전에 SEC에 작은 요청을 보내 봐서 거부(403)되는 주소면 저장하지 않는다.
+    반환: (저장한 주소, 확인 결과 'ok' | 'unchecked'(네트워크 문제로 확인 못 함) | None(지움))"""
     email = (email or "").strip()
     if email and (len(email) > 254 or not _EMAIL_RE.match(email)):
         raise ValueError("이메일 형식이 올바르지 않습니다.")
+    check = None
+    if email:
+        try:
+            _sec_json(SEC_PROBE_URL, contact=email)
+            check = "ok"
+        except SecRejected:
+            raise ValueError("SEC가 이 이메일을 받아들이지 않았습니다(HTTP 403). "
+                             "네이버 메일 주소는 거부되는 것을 확인했습니다. Gmail 등 다른 주소를 입력해 보세요.") from None
+        except DataError:
+            check = "unchecked"
     with _settings_lock:
         settings = _load_settings()
         if email:
@@ -77,7 +89,11 @@ def set_sec_contact(email):
             settings.pop("sec_contact", None)
         SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS_FILE.write_text(json.dumps(settings, ensure_ascii=False, indent=2), "utf-8")
-    return email
+    # 연락처 없이(또는 거부된 주소로) 받아 둔 재무 지표가 10분 캐시에 남아 있으면 저장 직후 다시 분석해도 EPS가 비어 나온다
+    with _cache_lock:
+        for key in [k for k in _cache if k[0] == "fundamentals"]:
+            del _cache[key]
+    return email, check
 SEC_TICKER_FILE = TARGET_FILE.parent / "sec_tickers.json"  # 티커 → CIK 목록, 7일마다 새로 받음
 _sec_lock = threading.Lock()
 # 조회할 때마다 쌓아 두는 한국 종목 분기 EPS 실적: {종목코드: {"YYYY/MM": EPS}}
@@ -404,11 +420,23 @@ def _eps_quarterly_kr(code, html):
     return out[-24:]
 
 
-def _sec_json(url):
-    contact = sec_contact()
+class SecRejected(DataError):
+    """SEC가 연락처(User-Agent)를 받아들이지 않음 (HTTP 403). 네이버 메일 주소가 이렇게 거부된 것을 확인했다."""
+
+
+SEC_PROBE_URL = "https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/EarningsPerShareDiluted.json"
+
+
+def _sec_json(url, contact=None):
+    contact = contact or sec_contact()
     if not contact:  # 연락처 없이 요청하면 SEC가 거부하므로 아예 보내지 않는다
         return None
-    body = _request(url, 20, "application/json", f"StockAnalyzer/1.0 {contact}")
+    try:
+        body = _request(url, 20, "application/json", f"StockAnalyzer/1.0 {contact}")
+    except DataError as e:
+        if getattr(e.__cause__, "code", None) == 403:
+            raise SecRejected("SEC가 이 연락처 이메일을 받아들이지 않았습니다.") from e
+        raise
     return None if body is None else json.loads(body)
 
 
@@ -616,8 +644,11 @@ def _fundamentals_us(code):
     annual = _annual(_request_json(base + "/finance/annual", timeout=10))
     eps, bps, close = value("eps"), value("bps"), _num(basic.get("closePrice"))
     # 네이버 해외주식 재무 표에는 EPS 행이 없어 SEC 공시에서 가져온다
+    sec_rejected = False
     try:
         eps_history, eps_quarterly = _eps_us(code)
+    except SecRejected:
+        eps_history, eps_quarterly, sec_rejected = [], [], True  # 화면에서 '다른 이메일 입력' 안내
     except (DataError, ValueError, KeyError):
         eps_history, eps_quarterly = [], []  # SEC가 응답하지 않아도 나머지 적정주가는 보여준다
     # 버크셔 B주처럼 EPS·BPS가 다른 주식 종류(A주) 기준으로 오는 경우가 있다.
@@ -632,6 +663,7 @@ def _fundamentals_us(code):
     return {
         "warning": warning,
         "sec_missing": not sec_contact(),  # 화면에서 'SEC 연락처 설정 필요' 안내를 띄운다
+        "sec_rejected": sec_rejected,
         "eps_history": eps_history,
         "eps_quarterly": eps_quarterly,
         "monthly_close": _monthly_close(code) if eps_history else {},
