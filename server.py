@@ -12,12 +12,13 @@ import traceback
 import urllib.request
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import analysis
+import calibration
 import data
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -68,21 +69,26 @@ def analyze(params):
     if start >= end:
         raise ValueError("시작일은 종료일보다 앞이어야 합니다.")
 
-    horizon = _int_param(params, "horizon", 252, 5, 1260)
-    sims = _int_param(params, "sims", 1000, 100, 5000)
-    method = params.get("method", ["bootstrap"])[0]
-    if method not in METHODS:
-        method = "bootstrap"
+    model = _model(params)
+
+    # 거래량 분석은 분석 기간과 상관없이 종료일 기준 최근 1년을 보므로 그만큼은 받아 둔다
+    fetch_start = min(start, end - timedelta(days=analysis.VOLUME_LOOKBACK_DAYS))
 
     def work(code):
-        return analysis.analyze_series(data.load_prices(code, start, end), horizon, sims, method)
+        series = data.load_prices(code, fetch_start, end)
+        result = analysis.analyze_series(series, start.isoformat(), model)
+        try:
+            result["fundamentals"] = data.load_fundamentals(code)
+        except Exception:  # 네이버 응답 형식이 바뀌어도 수익률 분석은 보여준다
+            result["fundamentals"] = None
+        return result
 
     results, errors = [], []
     with ThreadPoolExecutor(max_workers=4) as pool:
         for future in [pool.submit(work, c) for c in codes]:
             try:
                 results.append(future.result())
-            except data.DataError as e:
+            except (data.DataError, ValueError) as e:
                 errors.append(str(e))
     if not results:
         raise data.DataError(" / ".join(errors))
@@ -91,8 +97,30 @@ def analyze(params):
         "series": results,
         "correlation": analysis.correlation(results),
         "errors": errors,
-        "params": {"horizon": horizon, "sims": sims, "method": method},
+        "params": {
+            "horizon": model.horizon, "sims": model.sims, "method": model.method,
+            "drift": model.drift, "recent_vol": model.recent_vol,
+        },
     }
+
+
+def _model(params, sims=None):
+    method = params.get("method", ["bootstrap"])[0]
+    return analysis.Model(
+        horizon=_int_param(params, "horizon", 252, 5, 1260),
+        sims=sims or _int_param(params, "sims", 1000, 100, 5000),
+        method=method if method in METHODS else "bootstrap",
+        drift=_int_param(params, "drift", 50, 0, 100) / 100,
+        recent_vol=params.get("vol", ["full"])[0] == "recent",
+    )
+
+
+def calibrate(params):
+    sample = _int_param(params, "sample", 300, 0, 100000)
+    if sample not in calibration.SAMPLE_SIZES:
+        sample = 300
+    start = params.get("run", ["0"])[0] == "1"
+    return calibration.status(_model(params, sims=calibration.SIMS), sample, start)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -108,9 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query).get("q", [""])[0]
             body = json.dumps({"items": data.search(query)}, ensure_ascii=False).encode("utf-8")
             self._send(200, body, "application/json; charset=utf-8")
-        elif url.path == "/api/analyze":
+        elif url.path in ("/api/analyze", "/api/calibrate"):
+            api = analyze if url.path == "/api/analyze" else calibrate
             try:
-                status, body = 200, analyze(parse_qs(url.query))
+                status, body = 200, api(parse_qs(url.query))
             except (data.DataError, ValueError) as e:
                 status, body = 400, {"error": str(e)}
             except Exception as e:

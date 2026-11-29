@@ -1,0 +1,1847 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주식 수익률 분석기</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --fg: #1d2330; --muted: #6b7280; --border: #e3e6eb;
+    --grid: #e9ecf0; --accent: #2f5bea; --up: #d6332f; --down: #2563c9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1b2029; --fg: #e6e8ec; --muted: #9aa3b2; --border: #2c3340;
+      --grid: #2a303b; --accent: #6b8cff; --up: #ff5c57; --down: #4f8dff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; font-size: 14px; }
+  header { padding: 20px 24px 8px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 8px 16px 48px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .card .sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 16px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select, button { font: inherit; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border);
+                          background: var(--bg); color: var(--fg); }
+  .wide { grid-column: 1 / -1; }
+  .dates { display: flex; gap: 6px; align-items: center; }
+  .dates input { flex: 1; min-width: 0; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick button { padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border: none; font-weight: 600; cursor: pointer; }
+  button.primary:disabled { opacity: .6; cursor: wait; }
+  .hint { color: var(--muted); font-size: 12px; }
+  #status { margin: 10px 0; }
+  #status.error { color: var(--up); }
+  #status.warn { color: #b7791f; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td .name { display: block; color: var(--muted); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .chart { width: 100%; height: 400px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+  .stat { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  .note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--bg); border-radius: 4px; line-height: 1.6; }
+  .disclaimer { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); position: relative; }
+  .picker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 6px; border: 1px solid var(--border);
+            border-radius: 6px; background: var(--bg); cursor: text; }
+  .picker:focus-within { border-color: var(--accent); }
+  .picker input { flex: 1; min-width: 200px; border: none; padding: 3px 4px; outline: none; background: transparent; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px;
+          background: var(--card); border: 1px solid var(--border); color: var(--fg); font-size: 13px; }
+  .chip small { color: var(--muted); }
+  .chip button { border: none; background: none; padding: 0 5px; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; }
+  .chip button:hover { color: var(--up); }
+  .suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; margin: 2px 0 0; padding: 4px 0; list-style: none;
+             background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.15);
+             max-height: 320px; overflow-y: auto; }
+  .suggest li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; cursor: pointer; color: var(--fg); font-size: 14px; }
+  .suggest li small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .suggest li.active, .suggest li:hover { background: var(--bg); }
+  .suggest li.empty { color: var(--muted); cursor: default; font-size: 13px; }
+  .toc { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 0; margin: 0 0 -4px;
+         background: var(--bg); border-bottom: 1px solid var(--border); }
+  .toc a { padding: 5px 12px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 13px; }
+  .toc a:hover, .toc a.active { background: var(--card); color: var(--fg); box-shadow: 0 0 0 1px var(--border) inset; }
+  #results > section { scroll-margin-top: 56px; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .card-head button { padding: 5px 12px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .badge.yes { background: var(--up); color: #fff; }
+  .badge.no { border: 1px solid var(--border); color: var(--muted); }
+  .spinner { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+             border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .calib { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .calib h3 { font-size: 14px; margin: 0 0 4px; }
+  .calib .hint { line-height: 1.6; }
+  .calib button { cursor: pointer; }
+  .progress { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; margin: 4px 0 10px; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  tr.sel td { background: var(--bg); font-weight: 700; }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+  .warn-text { color: #b7791f; }
+  [hidden] { display: none !important; }
+
+  /* ---- 첫 화면 3D 배경 ---- */
+  .hero { position: relative; height: 210px; overflow: hidden; display: flex; align-items: flex-end; padding: 0 24px 20px; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                 background: linear-gradient(to bottom, transparent 40%, var(--bg) 100%),
+                             linear-gradient(to right, var(--bg) 0%, transparent 45%); }
+  .hero-text { position: relative; z-index: 1; }
+  .hero h1 { font-size: 28px; letter-spacing: -0.5px; }
+  .hero-text > * { animation: heroIn .9s cubic-bezier(.2,.7,.2,1) both; }
+  .hero-text > p { animation-delay: .15s; }
+  @keyframes heroIn { from { opacity: 0; transform: translateY(14px); } }
+
+  /* ---- 섹션 카드 등장 ---- */
+  #results > section.reveal { opacity: 0; transform: translateY(28px); }
+  #results > section.reveal.in { opacity: 1; transform: none;
+    transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1); transition-delay: var(--d, 0s); }
+
+  /* ---- 로딩 ---- */
+  #loadbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 50; overflow: hidden; pointer-events: none; }
+  #loadbar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 3px;
+                     background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: loadbar 1.1s ease-in-out infinite; }
+  @keyframes loadbar { from { left: -35%; } to { left: 100%; } }
+  #results { transition: opacity .3s; }
+  #results.busy { opacity: .35; pointer-events: none; filter: saturate(.6); }
+  .sk-line, .sk-block, .sk-cell { border-radius: 6px; background: var(--grid); position: relative; overflow: hidden; }
+  .sk-line::after, .sk-block::after, .sk-cell::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--card) 70%, transparent), transparent);
+    animation: shimmer 1.4s ease-in-out infinite; }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+  .sk-line { height: 14px; margin: 0 0 10px; }
+  .sk-line.title { height: 18px; width: 28%; }
+  .sk-line.sub { width: 62%; margin-bottom: 18px; }
+  .sk-rows { display: grid; grid-template-columns: 2fr repeat(6, 1fr); gap: 10px; }
+  .sk-cell { height: 16px; }
+  .sk-block { height: 260px; }
+  .sk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .sk-stats .sk-block { height: 62px; }
+
+  /* ---- 상단 메뉴 ---- */
+  .toc { transition: box-shadow .25s; }
+  .toc.stuck { box-shadow: 0 6px 16px -10px rgba(0,0,0,.35); }
+  .toc a { position: relative; z-index: 1; transition: color .25s; }
+  .toc a.active { background: none; box-shadow: none; color: var(--accent); font-weight: 600; }
+  .toc-pill { position: absolute; z-index: 0; left: 0; top: 0; border-radius: 999px; background: var(--card);
+              box-shadow: 0 0 0 1px var(--border) inset, 0 2px 8px -4px rgba(0,0,0,.25); opacity: 0; pointer-events: none;
+              transition: transform .4s cubic-bezier(.3,.8,.2,1), width .4s cubic-bezier(.3,.8,.2,1), height .4s, opacity .25s; }
+  .toc-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
+  .toc-progress div { height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: var(--accent); }
+
+  /* ---- 차트 선 그리기 ---- */
+  .pre-draw .scatterlayer path.js-line, .pre-draw .scatterlayer path.js-fill { opacity: 0; }
+
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-text > *, #loadbar::before, .sk-line::after, .sk-block::after, .sk-cell::after { animation: none; }
+    #results > section.reveal { opacity: 1; transform: none; }
+    .toc-pill { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="loadbar" hidden></div>
+<header class="hero" id="hero">
+  <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <h1>주식 수익률 분석기</h1>
+    <p>한국·미국 종목의 기간 수익률 분석, 종목 비교, 과거 데이터 기반 수익률 시뮬레이션</p>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <form id="form">
+      <div class="field wide">종목 (최대 8개)
+        <div class="picker" id="picker">
+          <span id="chips" style="display:contents"></span>
+          <input id="search" placeholder="종목 이름 또는 코드 검색 (예: 삼성전자, 애플, 005930, TSLA)" autocomplete="off">
+        </div>
+        <ul id="suggest" class="suggest" hidden></ul>
+        <span class="hint">한글·영문 이름, 종목코드, 티커로 검색할 수 있습니다 · 지수: 코스피, 코스닥, S&amp;P500, 나스닥, 다우 · ↑↓ 이동, Enter 선택</span>
+      </div>
+      <label>분석 기간
+        <span class="dates"><input type="date" id="start"> ~ <input type="date" id="end"></span>
+      </label>
+      <label>빠른 선택
+        <span class="quick">
+          <button type="button" data-years="1">1년</button>
+          <button type="button" data-years="3">3년</button>
+          <button type="button" data-years="5">5년</button>
+          <button type="button" data-years="10">10년</button>
+          <button type="button" data-years="20">20년</button>
+        </span>
+      </label>
+      <label>예측 기간
+        <select id="horizon">
+          <option value="63">3개월</option>
+          <option value="126">6개월</option>
+          <option value="252" selected>1년</option>
+          <option value="756">3년</option>
+        </select>
+      </label>
+      <label>예측 방식
+        <select id="method">
+          <option value="bootstrap" selected>과거 수익률 재추출 (부트스트랩)</option>
+          <option value="gbm">정규분포 가정 (GBM)</option>
+        </select>
+      </label>
+      <label>시뮬레이션 횟수
+        <select id="sims">
+          <option value="500">500회</option>
+          <option value="1000" selected>1,000회</option>
+          <option value="3000">3,000회</option>
+        </select>
+      </label>
+      <label>과거 상승률 반영
+        <select id="drift">
+          <option value="100">그대로 반영 (100%)</option>
+          <option value="50" selected>절반만 반영 (50%)</option>
+          <option value="0">반영 안 함 (0%)</option>
+        </select>
+      </label>
+      <label>변동성 기준
+        <select id="vol">
+          <option value="full" selected>분석 기간 전체 변동성</option>
+          <option value="recent">최근 1년 변동성 (최근이 조용하면 좁아짐)</option>
+        </select>
+      </label>
+      <label>표시 범위 (바꾸면 바로 반영)
+        <select id="range">
+          <option value="90">90% 범위 (안쪽 50%)</option>
+          <option value="80" selected>80% 범위 (안쪽 40%)</option>
+          <option value="70">70% 범위 (안쪽 30%)</option>
+          <option value="60">60% 범위 (안쪽 20%)</option>
+        </select>
+      </label>
+      <button class="primary" id="go" type="submit">분석하기</button>
+    </form>
+    <div id="status"></div>
+  </section>
+
+  <nav id="toc" class="toc" hidden>
+    <a href="#secSummary">요약</a><a href="#secValue">적정주가</a><a href="#secEps">EPS 성장률</a><a href="#secPeg">PEG</a><a href="#secCum">누적 수익률</a><a href="#secDca">적립식</a><a href="#secVolume">거래량</a>
+    <a href="#secYear">연도별</a><a href="#secMonth">월별</a><a href="#corrCard">상관관계</a><a href="#secForecast">시뮬레이션</a>
+    <span class="toc-pill" id="tocPill"></span>
+    <span class="toc-progress"><div id="tocProgress"></div></span>
+  </nav>
+
+  <div id="skeleton" hidden aria-hidden="true">
+    <section class="card">
+      <div class="sk-line title"></div><div class="sk-line sub"></div>
+      <div class="sk-rows">
+        <div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div>
+        <div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div>
+        <div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div><div class="sk-cell"></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="sk-line title"></div><div class="sk-line sub"></div>
+      <div class="sk-stats"><div class="sk-block"></div><div class="sk-block"></div><div class="sk-block"></div><div class="sk-block"></div></div>
+      <div class="sk-block"></div>
+    </section>
+  </div>
+
+  <div id="results" hidden>
+    <section class="card" id="secSummary">
+      <div class="card-head">
+        <div>
+          <h2>수익률 요약</h2>
+          <p class="sub">수정주가(배당·액면분할 반영) 기준, 각 종목의 현지 통화 기준 수익률입니다.</p>
+        </div>
+        <button type="button" id="csvBtn" title="엑셀에서 열 수 있는 CSV 파일로 저장">CSV 저장</button>
+      </div>
+      <div class="table-wrap"><table id="summary"></table></div>
+    </section>
+
+    <section class="card" id="secValue">
+      <h2>적정주가</h2>
+      <p class="sub">네이버 증권의 재무 지표(EPS·BPS·ROE·PER)와 증권사 목표주가로 세 가지 방법의 적정주가를 계산합니다. 지수·ETF는 제외됩니다.</p>
+      <div class="row">
+        <label class="inline">요구수익률
+          <input type="number" id="reqRet" value="8" min="1" max="30" step="0.5" style="width:72px">%</label>
+        <label class="inline">ROE 기준
+          <select id="roeBasis">
+            <option value="fwd" selected>올해 추정치 (증권사 컨센서스)</option>
+            <option value="avg">최근 3년 가중평균 (최근 해일수록 비중 큼)</option>
+          </select></label>
+      </div>
+      <div class="table-wrap"><table id="valTable"></table></div>
+      <div id="valBody">
+        <div class="row" style="margin-top:14px"><select id="valSym"></select></div>
+        <div class="two">
+          <div id="valChart" class="chart" style="height:280px"></div>
+          <div id="valDetail" class="note"></div>
+        </div>
+        <h3 style="font-size:14px;margin:18px 0 2px">실제 주가와 증권사 목표주가</h3>
+        <p class="sub" id="tpSub"></p>
+        <div id="tpChart" class="chart"></div>
+      </div>
+      <p class="disclaimer">
+        ※ <b>S-RIM</b>: 적정주가 = BPS + BPS × (ROE − 요구수익률) × w ÷ (1 + 요구수익률 − w). w는 초과이익이 해마다 남는 비율로,
+        1이면 지금 수준의 초과이익이 계속되고(= BPS × ROE ÷ 요구수익률), 0.9·0.8이면 해마다 10%·20%씩 줄어든다고 봅니다.
+        <b>PER 방식</b>: EPS(추정치가 있으면 추정 EPS) × 이 종목의 과거 PER (중앙값, 막대는 최저~최고).
+        적정주가는 가정에 따라 크게 달라지며 투자 판단의 근거가 아닙니다. 반도체처럼 이익이 경기에 따라 크게 바뀌는 종목은 호황기 이익으로
+        계산하면 과대평가되고, 자사주 매입이 많아 BPS가 작은 기업(애플 등)은 S-RIM이 과소평가하는 경향이 있습니다.
+      </p>
+    </section>
+
+    <section class="card" id="secEps">
+      <h2>EPS 성장률 추세</h2>
+      <p class="sub">주당순이익(EPS)이 얼마나 늘었는지 봅니다. 분기는 계절 영향을 빼기 위해 <b>전년 같은 분기</b>와 비교합니다. <b>(E)</b>는 증권사 추정치(컨센서스)입니다.
+        표는 최근 8개 기간, 차트는 받은 전체 기간을 보여줍니다.
+        출처: 한국 — 네이버 증권 기업분석(FnGuide, 연간 실적 5년 + 추정 3년, 분기 실적 5분기 + 추정 3분기) · 미국 — SEC 공시 10-K·10-Q의 희석 EPS(연간 10년, 분기 20분기, 액면분할 반영, 추정치 없음)</p>
+      <div class="row">
+        <label class="inline">기간
+          <select id="epsFreq">
+            <option value="Y" selected>연간</option>
+            <option value="Q">분기</option>
+          </select></label>
+      </div>
+      <div class="table-wrap"><table id="epsTable"></table></div>
+      <div class="row" style="margin-top:14px"><select id="epsSym"></select></div>
+      <div id="epsEmpty" class="note" hidden></div>
+      <div id="epsChart" class="chart"></div>
+      <p class="disclaimer">
+        ※ 성장률 = 그해 EPS ÷ 전년 EPS − 1. 전년 EPS가 0 이하(적자)면 비율을 계산할 수 없어 '흑자전환'·'적자지속'으로 표시합니다.
+        연평균(CAGR)은 종목끼리 비교할 수 있도록 최근 5개 실적 연도(4년간)로 계산하며, 그 첫해와 마지막 해 EPS가 모두 흑자일 때만 표시합니다.
+        미국 종목의 연도는 회계연도가 끝난 해 기준입니다(예: 애플은 9월, 엔비디아는 1월 결산). 분기도 그 분기가 끝난 달로 표시합니다.
+        미국 종목은 4분기 보고서(10-Q)가 따로 없어, <b>*</b> 표시한 4분기 EPS는 '연간 EPS − 1~3분기 누적 EPS'로 계산한 근사값입니다.
+        한국 종목 분기 EPS는 네이버가 최근 5분기 실적만 주므로, 앱이 조회할 때마다 저장해 두어 쓸수록 전년 동기와 비교할 수 있는 분기가 늘어납니다. 추정치는 수시로 바뀌고, 반도체처럼 이익이 경기에 따라
+        크게 바뀌는 업종은 성장률이 해마다 크게 출렁입니다. 투자 판단의 근거가 아닙니다.
+      </p>
+    </section>
+
+    <section class="card" id="secPeg">
+      <h2>PEG 추세</h2>
+      <p class="sub">PEG = PER ÷ EPS 성장률(%). 이익이 늘어나는 속도에 비해 주가가 비싼지 봅니다. 흔히 <b>1 아래</b>면 성장에 비해 싸고, 2를 넘으면 비싸다고 봅니다.
+        실적 연도의 PER은 <b>회계연도가 끝난 달의 월말 종가 ÷ 그해 EPS</b>, (E) 연도는 <b>분석 종료일 주가 ÷ 추정 EPS</b>(선행 PEG)입니다.</p>
+      <div class="row">
+        <label class="inline">성장률 기준
+          <select id="pegBasis">
+            <option value="trail" selected>그해 성장률 (전년 대비)</option>
+            <option value="cagr3">최근 3년 연평균 성장률 (덜 출렁임)</option>
+            <option value="fwd">다음 해 성장률 (앞으로의 성장, 추정치 사용)</option>
+          </select></label>
+      </div>
+      <p class="hint" style="margin:4px 0">각 칸: 위 PEG, 아래 PER · EPS 성장률 (굵은 글씨는 PEG 1 미만)</p>
+      <div class="table-wrap"><table id="pegTable"></table></div>
+      <div class="row" style="margin-top:14px"><select id="pegSym"></select></div>
+      <div id="pegEmpty" class="note" hidden></div>
+      <div id="pegChart" class="chart"></div>
+      <p class="disclaimer">
+        ※ EPS가 적자이거나 성장률이 0 이하인 해는 PEG를 계산할 수 없어 '적자'·'역성장'으로 표시합니다. 차트는 5를 넘는 값을 5에 ▲로 표시합니다(실제 값은 숫자·마우스 오버로 확인).
+        반도체처럼 이익이 경기에 따라 크게 바뀌는 업종은 회복기에 성장률이 수백 %가 되어 PEG가 0에 가깝게 나오는 등 왜곡이 크니, '최근 3년 연평균' 기준을 함께 보세요.
+        주가는 액면분할만 반영하고 배당은 반영하지 않은 값입니다. 투자 판단의 근거가 아닙니다.
+      </p>
+    </section>
+
+    <section class="card" id="secCum">
+      <h2>누적 수익률 비교</h2>
+      <p class="sub">분석 시작일을 0%로 놓고 비교합니다.</p>
+      <div id="cumChart" class="chart"></div>
+    </section>
+
+    <section class="card" id="secDca">
+      <h2>적립식 투자 시뮬레이션</h2>
+      <p class="sub">분석 기간 동안 매월 같은 금액을 샀다면 지금 얼마가 됐을지 계산하고, 같은 총액을 첫 매수일에 한꺼번에 샀을 때(거치식)와 비교합니다.
+        수정주가 기준이라 배당은 받은 날 다시 투자한 것으로 계산됩니다. 금액·매수일을 바꾸면 바로 반영됩니다.</p>
+      <div class="row">
+        <label class="inline" id="dcaKrwLabel">매월 투자금 (원화 종목)
+          <input type="number" id="dcaKrw" value="1000000" min="10000" step="10000" style="width:120px">원</label>
+        <label class="inline" id="dcaFxLabel">매월 투자금 (외화 종목)
+          <input type="number" id="dcaFx" value="1000" min="1" step="100" style="width:90px">현지 통화 (달러 등)</label>
+        <label class="inline">매수일
+          <select id="dcaDay">
+            <option value="first" selected>매월 첫 거래일</option>
+            <option value="mid">매월 15일 (휴장이면 다음 거래일)</option>
+            <option value="last">매월 마지막 거래일</option>
+          </select></label>
+      </div>
+      <div class="table-wrap"><table id="dcaTable"></table></div>
+      <div class="row" style="margin-top:14px"><select id="dcaSym"></select></div>
+      <div id="dcaEmpty" class="note" hidden>분석 기간이 너무 짧아 적립식 시뮬레이션을 할 수 없습니다. (2개월 이상 필요)</div>
+      <div id="dcaBody">
+        <div class="stats" id="dcaStats"></div>
+        <div id="dcaChart" class="chart"></div>
+      </div>
+      <p class="disclaimer">
+        ※ <b>연환산(IRR)</b>: 적립식은 매달 넣은 돈마다 투자한 기간이 달라서, 각 돈이 실제로 투자된 기간을 고려해 계산한 연평균 수익률입니다(1년 미만이면 표시하지 않음).
+        소수점 단위로 살 수 있다고 가정했고, 수수료·세금·환율 변동은 반영하지 않았습니다. 거치식은 같은 총액을 첫 매수일에 모두 투자한 경우이며,
+        적립식에서 아직 투자하지 않은 돈의 예금 이자는 계산하지 않았습니다. 과거 데이터로 계산한 결과일 뿐 앞으로도 같은 결과가 나온다는 보장이 없으며,
+        투자 판단의 근거가 아닙니다.
+      </p>
+    </section>
+
+    <section class="card" id="secVolume">
+      <h2>거래량 분석 (최근 1년)</h2>
+      <p class="sub">분석 종료일 기준 최근 1년 동안, 최근 한 달(21거래일) 평균 거래량이 직전 한 달 평균의
+        <b>2배 이상</b>으로 늘어난 적이 있는지 확인합니다. 액면분할 전 거래량은 분할 비율로 환산했습니다.</p>
+      <div class="table-wrap"><table id="volTable"></table></div>
+      <div class="row" style="margin-top:14px"><select id="volSym"></select></div>
+      <div id="volEmpty" class="note" hidden>이 종목은 거래량 데이터가 없거나 너무 짧아 분석할 수 없습니다. (지수는 거래량이 제공되지 않을 수 있습니다)</div>
+      <div id="volChart" class="chart" style="height:440px"></div>
+    </section>
+
+    <section class="card" id="secYear">
+      <h2>연도별 수익률</h2>
+      <p class="sub">첫해와 마지막 해는 분석 기간에 포함된 부분만 계산됩니다.</p>
+      <div id="yearChart" class="chart"></div>
+    </section>
+
+    <section class="card" id="secMonth">
+      <h2>월별 수익률</h2>
+      <div class="row"><select id="monthSym"></select></div>
+      <div id="monthChart" class="chart"></div>
+    </section>
+
+    <section class="card" id="corrCard">
+      <h2>종목 간 상관관계</h2>
+      <p class="sub" id="corrSub"></p>
+      <div id="corrChart" class="chart"></div>
+    </section>
+
+    <section class="card" id="secForecast">
+      <h2>미래 수익률 시뮬레이션</h2>
+      <p class="sub" id="fcSub"></p>
+      <div class="row"><select id="fcSym"></select></div>
+      <div id="fcEmpty" class="note" hidden>데이터가 너무 짧아 시뮬레이션할 수 없습니다. 분석 기간을 늘려 주세요.</div>
+      <div id="fcBody">
+        <div class="stats" id="fcStats"></div>
+        <div id="fanChart" class="chart"></div>
+        <div class="two">
+          <div id="histChart" class="chart" style="height:320px"></div>
+          <div>
+            <h3 style="font-size:14px;margin:8px 0">이 종목에서는 과거에 얼마나 맞았을까?</h3>
+            <div id="backtest" class="note"></div>
+          </div>
+        </div>
+        <div class="calib">
+          <h3>나스닥 종목으로 검증: 이 예측 범위가 맞을 확률</h3>
+          <p class="hint">나스닥 상장 보통주에서 과거 여러 시점마다 '그 시점까지의 데이터(최대 5년)만으로' 지금과 같은 설정
+            (예측 기간·방식·상승률 반영·변동성 기준)의 시뮬레이션을 하고, 실제 수익률이 예측 범위 안에 들어간 비율을 셉니다.
+            범위가 정확하다면 80% 범위는 약 80%의 경우에 맞아야 합니다. 결과는 7일 동안 저장되어 다시 계산하지 않습니다.</p>
+          <div class="row">
+            <select id="calSample">
+              <option value="300" selected>무작위 300종목 (약 1분)</option>
+              <option value="1000">무작위 1,000종목 (약 3분)</option>
+              <option value="0">나스닥 전체 종목 (약 10분)</option>
+            </select>
+            <button type="button" id="calBtn">검증 실행</button>
+            <span id="calStatus" class="hint"></span>
+          </div>
+          <div class="progress" id="calProgress" hidden><div></div></div>
+          <div id="calResult"></div>
+        </div>
+      </div>
+      <p class="disclaimer">
+        ※ 이 시뮬레이션은 "분석 기간의 일별 수익률 분포가 앞으로도 비슷하게 반복된다"는 가정에서 나올 수 있는
+        결과의 범위를 보여줄 뿐, 실제 미래 주가를 예측하지 않습니다. 과거 상승률을 줄여 반영하고 최근 변동성을 쓰면
+        범위가 좁아질 수 있지만, 범위가 좁을수록 실제 결과가 범위를 벗어날 가능성도 커집니다(아래 나스닥 검증 참고).
+        투자 판단의 근거가 아니며, 투자 판단은 본인의 책임하에 하세요.
+      </p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const PALETTE = ['#2f5bea', '#e8590c', '#2b8a3e', '#ae3ec9', '#c92a2a', '#0b7285', '#a87900', '#495057'];
+const CONFIG = { responsive: true, displaylogo: false };
+let DATA = null;
+
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const z2 = n => String(n).padStart(2, '0');
+const fmtDate = d => `${d.getFullYear()}-${z2(d.getMonth() + 1)}-${z2(d.getDate())}`;
+const pct = (v, digits = 2) => v == null ? '-' : (v > 0 ? '+' : '') + (v * 100).toFixed(digits) + '%';
+const cls = v => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '';
+const pctCell = v => `<td class="${cls(v)}">${pct(v)}</td>`;
+const fmtPrice = (v, cur) => cur === 'KRW'
+  ? Math.round(v).toLocaleString('ko-KR') + '원'
+  : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
+// 한국식 단위: 1.5억, 5,000만, 2조
+const korUnit = v => {
+  const a = Math.abs(v), f = (x, u) => x.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + u;
+  return a >= 1e12 ? f(v / 1e12, '조') : a >= 1e8 ? f(v / 1e8, '억') : a >= 1e4 ? f(v / 1e4, '만') : f(v, '');
+};
+// minVal(0 이하)부터 maxVal까지 보기 좋은 간격(1·2·2.5·5 × 10^n)의 눈금을 한국식 단위로 (Plotly 축 설정)
+function korAxis(maxVal, minVal = 0) {
+  const lo = Math.min(0, minVal), span = Math.max(maxVal, 0) - lo;
+  if (!(span > 0)) return {};
+  const raw = span / 5, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
+  const first = Math.floor(lo / step);
+  const vals = [...Array(Math.ceil(Math.max(maxVal, 0) / step) - first + 2)].map((_, i) => (first + i) * step);
+  return { tickmode: 'array', tickvals: vals, ticktext: vals.map(korUnit) };
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// 화면에 보일 이름: 검색에서 고른 이름(한글 등)이 있으면 그것을, 없으면 코드를 쓴다
+const nameOf = code => (DATA && DATA.names[code]) || code;
+const label = s => nameOf(s.input);
+const fullName = s => DATA.names[s.input] || s.name;
+
+// ---- 종목 검색 / 선택 ----
+const MAX_PICK = 8;
+let picked = [
+  { code: '005930', name: '삼성전자' }, { code: '000660', name: 'SK하이닉스' },
+  { code: 'AAPL', name: '애플' }, { code: 'KOSPI', name: '코스피 지수' },
+];
+let suggestions = [], activeIdx = -1, searchSeq = 0, searchTimer = null;
+
+function renderChips() {
+  $('chips').innerHTML = picked.map((p, i) =>
+    `<span class="chip">${esc(p.name)}${p.name !== p.code ? ` <small>${esc(p.code)}</small>` : ''}` +
+    `<button type="button" data-remove="${i}" title="삭제">×</button></span>`).join('');
+}
+$('chips').addEventListener('click', e => {
+  const i = e.target.dataset.remove;
+  if (i !== undefined) { picked.splice(+i, 1); renderChips(); $('search').focus(); }
+});
+$('picker').addEventListener('click', e => { if (e.target === $('picker')) $('search').focus(); });
+
+function addPick(item) {
+  const code = item.code.toUpperCase();
+  if (picked.some(p => p.code.toUpperCase() === code)) {
+    setStatus(`${item.name}은(는) 이미 추가되어 있습니다.`, 'warn');
+  } else if (picked.length >= MAX_PICK) {
+    setStatus(`종목은 최대 ${MAX_PICK}개까지 비교할 수 있습니다.`, 'warn');
+  } else {
+    picked.push({ code, name: item.name || code });
+    setStatus('');
+  }
+  renderChips();
+  $('search').value = '';
+  hideSuggest();
+}
+
+function hideSuggest() { suggestions = []; activeIdx = -1; $('suggest').hidden = true; }
+
+function showSuggest(items, query) {
+  suggestions = items;
+  activeIdx = items.length ? 0 : -1;
+  $('suggest').innerHTML = items.length
+    ? items.map((it, i) => `<li data-idx="${i}" class="${i === activeIdx ? 'active' : ''}">
+        <span>${esc(it.name)}</span><small>${esc(it.code)} · ${esc(it.market)}</small></li>`).join('')
+    : `<li class="empty">'${esc(query)}' 검색 결과가 없습니다. 코드를 정확히 입력했다면 Enter로 추가할 수 있습니다.</li>`;
+  $('suggest').hidden = false;
+}
+
+function moveActive(step) {
+  if (!suggestions.length) return;
+  activeIdx = (activeIdx + step + suggestions.length) % suggestions.length;
+  $('suggest').querySelectorAll('li').forEach((li, i) => li.classList.toggle('active', i === activeIdx));
+  $('suggest').children[activeIdx].scrollIntoView({ block: 'nearest' });
+}
+
+$('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const query = $('search').value.trim();
+  if (!query) { hideSuggest(); return; }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const res = await fetch('/api/search?q=' + encodeURIComponent(query));
+      const json = await res.json();
+      if (seq === searchSeq && $('search').value.trim() === query) showSuggest(json.items || [], query);
+    } catch { /* 검색 실패 시 직접 입력으로 추가 가능 */ }
+  }, 200);
+});
+
+$('search').addEventListener('keydown', e => {
+  if (e.isComposing) return;  // 한글 조합 중 Enter/방향키 무시
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+  else if (e.key === 'Escape') hideSuggest();
+  else if (e.key === 'Backspace' && !$('search').value && picked.length) { picked.pop(); renderChips(); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();  // 폼 제출 방지
+    const raw = $('search').value.trim();
+    if (activeIdx >= 0 && suggestions[activeIdx]) addPick(suggestions[activeIdx]);
+    else if (/^[\w.^&-]+$/.test(raw)) addPick({ code: raw, name: raw });
+  }
+});
+// mousedown을 써야 입력창 blur보다 먼저 선택된다
+$('suggest').addEventListener('mousedown', e => {
+  const li = e.target.closest('li[data-idx]');
+  if (li) { e.preventDefault(); addPick(suggestions[+li.dataset.idx]); }
+});
+$('search').addEventListener('blur', () => setTimeout(hideSuggest, 100));
+renderChips();
+
+function layout(extra = {}) {
+  const axis = { gridcolor: css('--grid'), zerolinecolor: css('--border'), linecolor: css('--border') };
+  return {
+    margin: { l: 60, r: 20, t: 20, b: 50 },
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: { color: css('--fg'), family: getComputedStyle(document.body).fontFamily, size: 12 },
+    legend: { orientation: 'h', y: -0.15 },
+    hoverlabel: { namelength: -1 },
+    ...extra,
+    xaxis: { ...axis, ...(extra.xaxis || {}) },
+    yaxis: { ...axis, ...(extra.yaxis || {}) },
+  };
+}
+
+function setRange(years) {
+  const end = new Date(), start = new Date();
+  start.setFullYear(end.getFullYear() - years);
+  $('start').value = fmtDate(start);
+  $('end').value = fmtDate(end);
+}
+document.querySelectorAll('[data-years]').forEach(b => b.addEventListener('click', () => setRange(+b.dataset.years)));
+setRange(5);
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!picked.length) { setStatus('분석할 종목을 검색해서 추가하세요.', 'error'); $('search').focus(); return; }
+  const names = Object.fromEntries(picked.map(p => [p.code, p.name]));
+  const q = new URLSearchParams({
+    symbols: picked.map(p => p.code).join(','), start: $('start').value, end: $('end').value,
+    horizon: $('horizon').value, method: $('method').value, sims: $('sims').value,
+    drift: $('drift').value, vol: $('vol').value,
+  });
+  $('go').disabled = true;
+  const t0 = Date.now();
+  const tick = () => { $('go').innerHTML = `<span class="spinner"></span>분석 중… ${Math.floor((Date.now() - t0) / 1000)}초`; };
+  tick();
+  const timer = setInterval(tick, 1000);
+  setLoading(true);
+  setStatus('데이터를 받아 분석하는 중입니다… (시뮬레이션 때문에 몇 초 걸릴 수 있어요)');
+  try {
+    const res = await fetch('/api/analyze?' + q);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || '분석에 실패했습니다.');
+    DATA = { ...json, names };
+    setLoading(false);
+    render();
+    setStatus(json.errors.length ? '일부 종목 제외: ' + json.errors.join(' / ') : '', 'warn');
+  } catch (err) {
+    setStatus(err.message, 'error');
+  } finally {
+    setLoading(false);
+    clearInterval(timer);
+    $('go').disabled = false;
+    $('go').textContent = '분석하기';
+  }
+});
+
+// 분석 중: 상단 진행 막대 + (첫 분석이면) 스켈레톤 화면, (다시 분석이면) 기존 결과를 흐리게
+function setLoading(on) {
+  $('loadbar').hidden = !on;
+  const first = $('results').hidden;
+  $('skeleton').hidden = !(on && first);
+  $('results').classList.toggle('busy', on && !first);
+}
+
+function setStatus(text, kind = '') {
+  $('status').textContent = text;
+  $('status').className = kind;
+}
+
+function render() {
+  $('results').hidden = false;
+  $('toc').hidden = false;
+  $('toc').querySelector('a[href="#corrCard"]').hidden = !DATA.correlation;
+  const series = DATA.series;
+  for (const sel of [$('monthSym'), $('fcSym'), $('volSym'), $('valSym'), $('dcaSym'), $('epsSym'), $('pegSym')]) {
+    sel.innerHTML = series.map((s, i) => `<option value="${i}">${esc(fullName(s))} (${esc(s.input)})</option>`).join('');
+  }
+  // 거래량 차트는 급증한 종목 → 거래량 데이터가 있는 종목 순으로 먼저 보여준다
+  const surgedIdx = series.findIndex(s => s.volume && s.volume.surged);
+  const volIdx = surgedIdx >= 0 ? surgedIdx : Math.max(0, series.findIndex(s => s.volume));
+  $('volSym').value = volIdx;
+  renderSummary(series);
+  $('valSym').value = Math.max(0, series.findIndex(s => s.fundamentals));
+  renderValuation();
+  $('epsSym').value = Math.max(0, series.findIndex(s => epsHistory(s).length));
+  renderEpsTable(series);
+  renderEps(series[$('epsSym').value]);
+  $('pegSym').value = $('epsSym').value;
+  renderPegTable(series);
+  renderPeg(series[$('pegSym').value]);
+  renderCumulative(series);
+  renderDca();
+  renderVolumeTable(series);
+  renderVolume(series[volIdx]);
+  renderYearly(series);
+  renderMonthly(series[0]);
+  renderCorrelation(DATA.correlation);
+  renderForecast(series[0]);
+  checkCalibration(false);
+  revealSections();
+  updateToc();
+  for (const id of ['summary', 'dcaStats', 'fcStats']) countUp($(id));
+  for (const id of ['cumChart', 'dcaChart', 'fanChart']) drawIn(id);
+}
+$('monthSym').addEventListener('change', e => renderMonthly(DATA.series[e.target.value]));
+$('fcSym').addEventListener('change', e => { renderForecast(DATA.series[e.target.value]); countUp($('fcStats')); drawIn('fanChart'); });
+$('volSym').addEventListener('change', e => renderVolume(DATA.series[e.target.value]));
+
+// ---- 적정주가 ----
+const median = arr => {
+  const v = [...arr].sort((a, b) => a - b), m = v.length >> 1;
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+const SRIM_W = [1, 0.9, 0.8];
+
+function valuation(s) {
+  const f = s.fundamentals;
+  if (!f) return null;
+  const k = Math.max(0.01, (+$('reqRet').value || 8) / 100);
+  const price = s.prices[s.prices.length - 1];
+  const actual = f.annual.filter(y => !y.consensus);
+
+  // ROE: 추정치 → 최근 3년 가중평균(3:2:1) → 최근 4분기(EPS÷BPS) 순으로 쓸 수 있는 것을 쓴다
+  const fwd = f.annual.find(y => y.consensus && y.ROE != null);
+  const past = actual.filter(y => y.ROE != null).slice(-3);
+  let roe = null, roeText = '';
+  if ($('roeBasis').value === 'fwd' && fwd) {
+    roe = fwd.ROE; roeText = `${fwd.period} 추정 ROE`;
+  } else if (past.length) {
+    const w = past.map((_, i) => i + 1);
+    roe = past.reduce((a, y, i) => a + y.ROE * w[i], 0) / w.reduce((a, b) => a + b, 0);
+    roeText = `${past.map(y => y.period.slice(0, 4)).join('·')}년 가중평균 ROE`;
+  } else if (f.eps != null && f.bps > 0) {
+    roe = f.eps / f.bps * 100; roeText = `최근 4분기 ROE (EPS ÷ BPS, ${f.eps_date})`;
+  }
+  const srim = SRIM_W.map(w => {
+    if (roe == null || !(f.bps > 0)) return null;
+    const v = f.bps + f.bps * (roe / 100 - k) * w / (1 + k - w);
+    return v > 0 ? v : null;
+  });
+
+  // PER 방식: 과거 PER(흑자 해만) × EPS
+  const pers = actual.map(y => y.PER).filter(v => v > 0);
+  const eps = f.fwd_eps ?? f.eps;
+  const epsText = f.fwd_eps != null ? '올해 추정 EPS' : `최근 4분기 EPS (${f.eps_date})`;
+  const per = eps > 0 && pers.length
+    ? { mid: eps * median(pers), low: eps * Math.min(...pers), high: eps * Math.max(...pers) } : null;
+
+  const t = f.target && f.target.mean ? f.target : null;
+  const mids = [srim[1], per && per.mid, t && t.mean].filter(v => v != null);
+  const mid = mids.length ? median(mids) : null;
+  return { f, k, price, roe, roeText, srim, pers, eps, epsText, per, target: t, mid, gap: mid ? mid / price - 1 : null };
+}
+
+function renderValuation() {
+  if (!DATA) return;
+  const series = DATA.series;
+  const head = ['종목', '현재가', 'S-RIM<br>(초과이익 지속)', 'S-RIM<br>(10%씩 감소)', 'S-RIM<br>(20%씩 감소)',
+                'PER 방식<br>(과거 PER 범위)', '증권사 목표주가', '종합 (세 방법 중앙값)', '현재가 대비'];
+  const rows = series.map(s => {
+    const v = valuation(s), cur = s.currency;
+    const name = `<td><b>${esc(fullName(s))}</b><span class="name">${esc(s.input)}</span></td>`;
+    if (!v) return `<tr>${name}<td>${fmtPrice(s.prices[s.prices.length - 1], cur)}</td><td colspan="7" style="text-align:left" class="hint">재무 지표 없음 (지수·ETF 또는 조회 실패)</td></tr>`;
+    const p = x => x == null ? '-' : fmtPrice(x, cur);
+    return `<tr>${name}
+      <td>${p(v.price)}</td>
+      ${v.srim.map(x => `<td>${p(x)}</td>`).join('')}
+      <td>${v.per ? `${p(v.per.mid)}<br><span class="hint">${p(v.per.low)} ~ ${p(v.per.high)}</span>` : '-'}</td>
+      <td>${v.target ? p(v.target.mean) : '-'}</td>
+      <td><b>${p(v.mid)}</b></td>
+      ${pctCell(v.gap)}
+    </tr>`;
+  }).join('');
+  $('valTable').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  renderValuationDetail(series[$('valSym').value]);
+}
+$('valSym').addEventListener('change', () => renderValuationDetail(DATA.series[$('valSym').value]));
+$('reqRet').addEventListener('input', renderValuation);
+$('roeBasis').addEventListener('change', renderValuation);
+
+function renderValuationDetail(s) {
+  const v = valuation(s);
+  $('valBody').hidden = !DATA.series.some(x => x.fundamentals);
+  renderTargetChart(s);
+  if (!v) {
+    $('valChart').hidden = true;
+    $('valDetail').innerHTML = `${esc(fullName(s))}은(는) 재무 지표가 없어 적정주가를 계산할 수 없습니다. (지수·ETF 또는 조회 실패)`;
+    return;
+  }
+  $('valChart').hidden = false;
+  const cur = s.currency, p = x => x == null ? '-' : fmtPrice(x, cur);
+  const priceFmt = cur === 'KRW' ? ',.0f' : ',.2f';
+
+  // 방법별 범위 막대 + 중간값 점 + 현재가 세로선
+  const items = [
+    ['S-RIM', v.srim[2], v.srim[0], v.srim[1]],
+    ['PER 방식', v.per && v.per.low, v.per && v.per.high, v.per && v.per.mid],
+    ['증권사 목표주가', v.target && (v.target.low ?? v.target.mean), v.target && (v.target.high ?? v.target.mean), v.target && v.target.mean],
+  ].filter(([, lo, hi, mid]) => mid != null).reverse();
+  const accent = css('--accent');
+  Plotly.react('valChart', [
+    { type: 'bar', orientation: 'h', y: items.map(i => i[0]), base: items.map(i => Math.min(i[1] ?? i[3], i[2] ?? i[3])),
+      x: items.map(i => Math.max(Math.abs((i[2] ?? i[3]) - (i[1] ?? i[3])), 0)), marker: { color: accent, opacity: 0.35 },
+      name: '범위', hoverinfo: 'skip' },
+    { type: 'scatter', mode: 'markers', y: items.map(i => i[0]), x: items.map(i => i[3]), name: '중간값',
+      marker: { color: accent, size: 11, symbol: 'diamond' }, hovertemplate: `%{y}: %{x:${priceFmt}}<extra></extra>` },
+  ], layout({
+    showlegend: false, margin: { l: 110, r: 20, t: 30, b: 40 }, bargap: 0.45,
+    xaxis: { tickformat: priceFmt, rangemode: 'tozero' }, yaxis: { type: 'category', showgrid: false },
+    shapes: [{ type: 'line', x0: v.price, x1: v.price, yref: 'paper', y0: 0, y1: 1, line: { color: css('--up'), dash: 'dot', width: 2 } }],
+    annotations: [{ x: v.price, yref: 'paper', y: 1, yanchor: 'bottom', showarrow: false, text: `현재가 ${p(v.price)}`,
+                    font: { size: 11, color: css('--up') } }],
+  }), CONFIG);
+
+  const f = v.f, t = v.target;
+  $('valDetail').innerHTML = `
+    <b>${esc(fullName(s))}</b> 계산에 쓴 값<br>
+    · BPS ${p(f.bps)} ${f.bps_date ? `(${f.bps_date})` : ''} · ${v.roeText || 'ROE'} ${v.roe == null ? '-' : v.roe.toFixed(2) + '%'} · 요구수익률 ${(v.k * 100).toFixed(1)}%<br>
+    · ${v.epsText} ${p(v.eps)} · 과거 PER ${v.pers.length ? v.pers.map(x => x.toFixed(1)).join(', ') + '배 (중앙값 ' + median(v.pers).toFixed(1) + '배)' : '-'}<br>
+    · 증권사 목표주가 ${t ? `평균 ${p(t.mean)}${t.low != null ? ` (최저 ${p(t.low)} ~ 최고 ${p(t.high)})` : ''}, ${t.date} 기준` : '-'}<br>
+    ${v.mid ? `→ 세 방법의 중앙값 <b>${p(v.mid)}</b>, 현재가 대비 <b class="${cls(v.gap)}">${pct(v.gap, 1)}</b>` : ''}
+    ${v.roe != null && v.roe < v.k * 100 ? '<br><span class="warn-text">ROE가 요구수익률보다 낮아 S-RIM 적정주가가 BPS보다 낮게 나옵니다.</span>' : ''}
+    ${!(f.bps > 0) && f.bps != null ? '<br><span class="warn-text">자본(BPS)이 0 이하라 S-RIM을 계산할 수 없습니다.</span>' : ''}
+    ${v.eps != null && v.eps <= 0 ? '<br><span class="warn-text">적자(EPS ≤ 0)라 PER 방식을 계산할 수 없습니다.</span>' : ''}
+    ${f.warning ? `<br><span class="warn-text">${esc(f.warning)}</span>` : ''}
+    <br><span class="hint">출처: 네이버 증권</span>`;
+}
+
+// 분석 기간의 실제 주가와 월별 목표주가(한국) 또는 현재 목표주가(미국)를 한 차트에
+function renderTargetChart(s) {
+  const f = s.fundamentals, t = f && f.target;
+  const hist = ((f && f.target_history) || []).filter(([d]) => d >= s.dates[0]);
+  $('tpChart').hidden = !t;
+  if (!t) {
+    $('tpSub').textContent = `${fullName(s)}은(는) 증권사 목표주가 자료가 없습니다.`;
+    return;
+  }
+  const cur = s.currency, p = x => fmtPrice(x, cur), priceFmt = cur === 'KRW' ? ',.0f' : ',.2f';
+  const last = s.prices[s.prices.length - 1], lastDate = s.dates[s.dates.length - 1];
+  const up = css('--up'), accent = css('--accent');
+  const traces = [{
+    type: 'scatter', mode: 'lines', x: s.dates, y: s.prices, name: '실제 주가 (수정주가)',
+    line: { color: css('--fg'), width: 1.5 }, hovertemplate: `%{y:${priceFmt}}`,
+  }];
+  if (hist.length) {
+    traces.push({
+      type: 'scatter', mode: 'lines+markers', x: hist.map(h => h[0]), y: hist.map(h => h[1]), name: '목표주가 (증권사 평균, 월별 저장)',
+      line: { color: up, width: 2, shape: 'hv' }, marker: { size: 6 }, hovertemplate: `%{y:${priceFmt}}`,
+    });
+  }
+  // 현재 목표주가: 미국은 최고·최저를 오차 막대로
+  const hasRange = t.high != null && t.low != null;
+  traces.push({
+    type: 'scatter', mode: 'markers', x: [lastDate], y: [t.mean], name: `현재 목표주가 (${t.date} 기준)`,
+    marker: { color: up, size: 12, symbol: 'diamond' }, hovertemplate: `평균 %{y:${priceFmt}}<extra></extra>`,
+    error_y: hasRange ? { type: 'data', symmetric: false, array: [t.high - t.mean], arrayminus: [t.mean - t.low], color: up, thickness: 1.5, width: 8 } : undefined,
+  });
+  const firstTarget = hist.length ? hist[0][0] : lastDate;
+  Plotly.react('tpChart', traces, layout({
+    hovermode: 'x unified', yaxis: { tickformat: priceFmt },
+    shapes: firstTarget > s.dates[0] ? [{
+      type: 'rect', xref: 'x', yref: 'paper', x0: firstTarget, x1: lastDate, y0: 0, y1: 1,
+      fillcolor: accent, opacity: 0.06, line: { width: 0 }, layer: 'below',
+    }] : [],
+  }), CONFIG);
+
+  const gap = t.mean / last - 1;
+  const saved = f.target_history.length;
+  const histText = /^\d[0-9A-Z]{5}$/.test(s.input)
+    ? `월별 목표주가는 ${hist.length ? hist[0][0] : f.target_history[0][0]}부터 있습니다(음영 구간). 네이버 증권은 최근 약 12개월만 주지만,
+       앱이 조회할 때마다 저장해 두므로 이력이 계속 길어집니다 (저장된 달 ${saved}개).`
+    : `미국 종목은 목표주가 이력을 주는 무료 자료가 없어, 앱에서 조회할 때마다 그 달의 목표주가 평균을 저장해 이력을 쌓습니다
+       (저장된 달 ${saved}개). 막대는 현재 목표주가의 최저~최고입니다.`;
+  $('tpSub').innerHTML = `현재 목표주가 평균 <b>${p(t.mean)}</b>은 현재가 ${p(last)}보다 <b class="${cls(gap)}">${pct(gap, 1)}</b> ${gap >= 0 ? '높습니다' : '낮습니다'}. ${histText}`;
+}
+
+// ---- EPS 성장률 ----
+const epsHistory = s => (s.fundamentals && s.fundamentals.eps_history) || [];
+const epsFreq = () => $('epsFreq').value;  // 'Y' 연간, 'Q' 분기
+// 연간은 label "2025", 분기는 "2025/09". 성장률은 1년 전 같은 기간과 비교한다 (분기는 전년 동기 대비)
+function epsSeries(s, freq = epsFreq()) {
+  const f = s.fundamentals || {};
+  return freq === 'Q' ? (f.eps_quarterly || []).map(y => ({ ...y, label: y.period }))
+                      : (f.eps_history || []).map(y => ({ ...y, label: y.year }));
+}
+const yearAgo = label => `${+label.slice(0, 4) - 1}${label.slice(4)}`;
+const epsTick = y => y.label + (y.estimate ? '(E)' : '') + (y.derived ? '*' : '');
+
+// 1년 전 대비 EPS 변화. 1년 전이 적자면 비율 대신 흑자전환/적자지속으로 표시
+function epsGrowth(prev, cur) {
+  if (!prev || !cur) return { v: null, text: '-', kind: '' };
+  const a = prev.eps, b = cur.eps;
+  if (a > 0 && b > 0) { const g = b / a - 1; return { v: g, text: pct(g, 1), kind: cls(g) }; }
+  if (a > 0) return { v: null, text: '적자전환', kind: 'down' };
+  if (b > 0) return { v: null, text: '흑자전환', kind: 'up' };
+  return { v: null, text: '적자지속', kind: 'down' };
+}
+
+function epsStats(s, freq = epsFreq()) {
+  const h = epsSeries(s, freq), byLabel = Object.fromEntries(h.map(y => [y.label, y]));
+  const rows = h.map(y => ({ ...y, g: epsGrowth(byLabel[yearAgo(y.label)], y) }));
+  const actual = rows.filter(y => !y.estimate), est = rows.filter(y => y.estimate);
+  // 연평균은 최근 5개 실적 연도로 (한국은 실적이 5년치, 미국은 10년치라 기간을 맞춘다). 분기는 계산하지 않음
+  const first = actual[Math.max(0, actual.length - 5)], last = actual[actual.length - 1];
+  const n = freq === 'Y' && last ? +last.label - +first.label : 0;
+  const cagr = n >= 1 && first.eps > 0 && last.eps > 0 ? Math.pow(last.eps / first.eps, 1 / n) - 1 : null;
+  return { rows, first, last, cagr, lastG: last && last.g, nextG: est[0] && est[0].g, next: est[0] };
+}
+
+const epsEmptyText = s => !s.fundamentals ? '지수·ETF는 EPS가 없습니다 (또는 재무 지표 조회 실패).'
+  : /^\d[0-9A-Z]{5}$/.test(s.input) ? 'EPS 이력을 불러오지 못했습니다.'
+  : 'SEC 공시에서 EPS를 찾지 못했습니다 (외국 기업의 20-F 공시, ETF 등은 제외되거나 SEC 응답 실패).';
+
+function renderEpsTable(series) {
+  const Q = epsFreq() === 'Q';
+  const labels = [...new Set(series.flatMap(s => epsSeries(s).map(y => y.label)))].sort().slice(-8);
+  const estLabels = new Set(series.flatMap(s => epsSeries(s).filter(y => y.estimate).map(y => y.label)));
+  const tail = Q ? ['최근 분기 (전년 동기 대비)', '다음 분기 예상'] : ['실적 연평균 성장률', '최근 실적 성장률', '다음 해 예상'];
+  const head = ['종목', ...labels.map(l => l + (estLabels.has(l) ? '(E)' : '')), ...tail];
+  const g = x => x ? `<span class="${x.kind}">${x.text}</span>` : '-';
+  const rows = series.map(s => {
+    const st = epsStats(s), cur = s.currency;
+    const name = `<td><b>${esc(fullName(s))}</b><span class="name">${esc(s.input)}</span></td>`;
+    if (!st.rows.length) return `<tr>${name}<td colspan="${labels.length + tail.length}" style="text-align:left" class="hint">${esc(epsEmptyText(s))}</td></tr>`;
+    const byLabel = Object.fromEntries(st.rows.map(y => [y.label, y]));
+    return `<tr>${name}
+      ${labels.map(l => { const y = byLabel[l]; return y
+        ? `<td${y.estimate ? ' style="opacity:.75"' : ''}${y.derived ? ' title="4분기: 연간 EPS − 1~3분기 누적으로 계산한 근사값"' : ''}>${fmtPrice(y.eps, cur)}${y.derived ? '*' : ''}<br><small>${g(y.g)}</small></td>`
+        : '<td>-</td>'; }).join('')}
+      ${Q ? '' : `<td class="${cls(st.cagr)}">${st.cagr == null ? '-' : pct(st.cagr, 1)}<br><span class="hint">${st.first.label}→${st.last.label}</span></td>`}
+      <td>${g(st.lastG)}<br><span class="hint">${st.last ? st.last.label : ''}</span></td>
+      <td>${g(st.nextG)}<br><span class="hint">${st.next ? st.next.label + '(E)' : ''}</span></td>
+    </tr>`;
+  }).join('');
+  $('epsTable').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+}
+$('epsSym').addEventListener('change', () => renderEps(DATA.series[$('epsSym').value]));
+$('epsFreq').addEventListener('change', () => {
+  if (!DATA) return;
+  renderEpsTable(DATA.series);
+  renderEps(DATA.series[$('epsSym').value]);
+});
+
+function renderEps(s) {
+  const st = epsStats(s), cur = s.currency;
+  $('epsEmpty').hidden = !!st.rows.length;
+  $('epsChart').hidden = !st.rows.length;
+  if (!st.rows.length) { $('epsEmpty').textContent = `${fullName(s)}: ${epsEmptyText(s)}`; return; }
+  const Q = epsFreq() === 'Q';
+  const x = st.rows.map(epsTick);
+  const showText = st.rows.length <= 12;  // 막대가 많으면 숫자는 마우스를 올렸을 때만
+  const accent = css('--accent'), down = css('--down'), orange = '#e8590c';
+  const epsFmt = cur === 'KRW' ? ',.0f' : ',.2f', unit = cur === 'KRW' ? '원' : ' ' + cur;
+  const gv = st.rows.map(y => y.g.v);  // 비율이 없는 해는 null → 선을 끊는다
+  // 왼쪽(EPS)·오른쪽(성장률) 축의 0이 같은 높이에 오도록 두 축의 아래쪽을 같은 비율로 늘린다
+  const span = (vals, pad) => {
+    const v = vals.filter(a => a != null), hi = Math.max(0, ...v), lo = Math.min(0, ...v), d = (hi - lo) || 1;
+    return [lo - (lo < 0 ? d * pad : 0), hi + d * pad];
+  };
+  const ry = span(st.rows.map(y => y.eps), 0.12), r2 = span(gv, 0.15);
+  if (ry[1] > 0 && r2[1] > 0) {
+    const f = Math.max(-ry[0] / (ry[1] - ry[0]), -r2[0] / (r2[1] - r2[0]));  // 0이 아래에서 차지하는 비율
+    ry[0] = -f * ry[1] / (1 - f);
+    r2[0] = -f * r2[1] / (1 - f);
+  }
+  // 흑자전환·적자전환처럼 비율이 없는 해는 글자로 표시
+  // 주석의 x는 카테고리 순번으로 준다 ('2023' 같은 글자를 주면 숫자 2023으로 읽어 축이 망가짐)
+  const turns = st.rows.map((y, i) => [i, y]).filter(([, y]) => y.g.v == null && y.g.text !== '-');
+  Plotly.react('epsChart', [
+    { type: 'bar', x, y: st.rows.map(y => y.eps), name: 'EPS (실적 · 연한 막대는 추정치)', yaxis: 'y',
+      marker: { color: st.rows.map(y => y.eps < 0 ? down : accent), opacity: st.rows.map(y => y.estimate ? 0.4 : 0.85),
+                line: { color: st.rows.map(y => y.eps < 0 ? down : accent), width: st.rows.map(y => y.estimate ? 1.5 : 0) } },
+      text: showText ? st.rows.map(y => korUnit(y.eps)) : undefined, textposition: 'outside', cliponaxis: false,
+      customdata: st.rows.map(y => y.derived ? ' (연간 − 1~3분기로 계산)' : ''),
+      hovertemplate: `%{x}: %{y:${epsFmt}}${unit}%{customdata}<extra>EPS</extra>` },
+    { type: 'scatter', mode: showText ? 'lines+markers+text' : 'lines+markers', x, y: gv, yaxis: 'y2', connectgaps: false,
+      name: `${Q ? '전년 동기' : '전년'} 대비 성장률 (오른쪽 축)`, line: { color: orange, width: 2 }, marker: { size: Q ? 6 : 8 },
+      text: st.rows.map(y => y.g.v == null ? '' : y.g.text), textposition: 'top center', textfont: { color: orange, size: 11 },
+      hovertemplate: `%{x}: %{y:+.1%}<extra>${Q ? '전년 동기 대비' : '전년 대비'}</extra>` },
+  ], layout({
+    hovermode: 'closest', margin: { l: 70, r: 70, t: 30, b: 50 }, bargap: 0.35,
+    xaxis: { type: 'category' },
+    yaxis: { title: { text: `EPS (${cur === 'KRW' ? '원' : cur})` }, range: ry, zeroline: true,
+             ...(cur === 'KRW' ? korAxis(ry[1], ry[0]) : {}) },
+    yaxis2: { overlaying: 'y', side: 'right', showgrid: false, tickformat: '+.0%', range: r2, zeroline: false },
+    annotations: turns.map(([xx, y]) => ({ x: xx, yref: 'paper', y: 1, yanchor: 'bottom', showarrow: false,
+      text: y.g.text, font: { size: 11, color: y.g.kind === 'up' ? css('--up') : down } })),
+  }), CONFIG);
+}
+
+// ---- PEG ----
+const PEG_CAP = 5;  // 차트에서 이보다 큰 값은 이 높이에 ▲로
+
+// 연도별 PER·성장률·PEG. basis: trail(그해, 전년 대비) / cagr3(최근 3년 연평균) / fwd(다음 해)
+function pegRows(s, basis = $('pegBasis').value) {
+  const f = s.fundamentals || {}, h = f.eps_history || [], months = f.monthly_close || {};
+  const now = s.prices[s.prices.length - 1];
+  const by = Object.fromEntries(h.map(y => [+y.year, y]));
+  const growth = y => {
+    const yr = +y.year, n = basis === 'cagr3' ? 3 : 1;
+    const [a, b] = basis === 'fwd' ? [y, by[yr + 1]] : [by[yr - n], y];
+    if (!a || !b) return { g: null, why: '자료 부족' };
+    if (!(a.eps > 0) || !(b.eps > 0)) return { g: null, why: '적자 구간' };
+    const g = Math.pow(b.eps / a.eps, 1 / n) - 1;
+    return { g, why: g > 0 ? '' : '역성장' };
+  };
+  return h.map(y => {
+    const price = y.estimate ? now : months[y.end];
+    const per = price && y.eps > 0 ? price / y.eps : null;
+    const { g, why } = growth(y);
+    const peg = per != null && g > 0 ? per / (g * 100) : null;
+    const reason = !(y.eps > 0) ? '적자' : per == null ? '주가 없음' : why;
+    return { ...y, label: y.year + (y.estimate ? '(E)' : ''), price, per, g, peg, reason };
+  });
+}
+
+// 지금 PEG: 분석 종료일 주가 ÷ 최근 실적 EPS, 성장률은 같은 기준으로 그 해 값
+function pegNow(s, rows = pegRows(s)) {
+  const last = [...rows].reverse().find(r => !r.estimate);
+  if (!last) return null;
+  const now = s.prices[s.prices.length - 1];
+  const per = last.eps > 0 ? now / last.eps : null;
+  const peg = per != null && last.g > 0 ? per / (last.g * 100) : null;
+  return { year: last.year, per, g: last.g, peg, reason: !(last.eps > 0) ? '적자' : last.reason };
+}
+
+const pegText = r => r.peg == null ? `<span class="hint">${r.reason || '-'}</span>` : r.peg < 1 ? `<b>${r.peg.toFixed(2)}</b>` : r.peg.toFixed(2);
+const pegSub = r => `${r.per == null ? '-' : r.per.toFixed(1) + '배'} · ${r.g == null ? '-' : pct(r.g, 0)}`;  // PER · EPS 성장률
+const pegEmptyText = s => !s.fundamentals ? '지수·ETF는 PEG를 계산할 수 없습니다.' : 'EPS 이력이 없어 PEG를 계산할 수 없습니다.';
+
+function renderPegTable(series) {
+  const all = series.map(s => pegRows(s));
+  const labels = [...new Set(all.flatMap(rows => rows.map(r => r.year)))].sort().slice(-8);
+  const estYears = new Set(all.flatMap(rows => rows.filter(r => r.estimate).map(r => r.year)));
+  const head = ['종목', ...labels.map(l => l + (estYears.has(l) ? '(E)' : '')), '지금 PEG<br><span class="hint">(분석 종료일 주가 기준)</span>'];
+  const rows = series.map((s, i) => {
+    const name = `<td><b>${esc(fullName(s))}</b><span class="name">${esc(s.input)}</span></td>`;
+    if (!all[i].length) return `<tr>${name}<td colspan="${labels.length + 1}" style="text-align:left" class="hint">${esc(pegEmptyText(s))}</td></tr>`;
+    const by = Object.fromEntries(all[i].map(r => [r.year, r]));
+    const n = pegNow(s, all[i]);
+    return `<tr>${name}
+      ${labels.map(l => { const r = by[l]; return r
+        ? `<td${r.estimate ? ' style="opacity:.75"' : ''}>${pegText(r)}<br><small class="hint">${pegSub(r)}</small></td>` : '<td>-</td>'; }).join('')}
+      <td>${n ? `${pegText(n)}<br><small class="hint">${pegSub(n)} (${n.year} EPS)</small>` : '-'}</td>
+    </tr>`;
+  }).join('');
+  $('pegTable').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+}
+$('pegSym').addEventListener('change', () => renderPeg(DATA.series[$('pegSym').value]));
+$('pegBasis').addEventListener('change', () => {
+  if (!DATA) return;
+  renderPegTable(DATA.series);
+  renderPeg(DATA.series[$('pegSym').value]);
+});
+
+function renderPeg(s) {
+  const rows = pegRows(s);
+  $('pegEmpty').hidden = rows.length > 0;
+  $('pegChart').hidden = !rows.length;
+  if (!rows.length) { $('pegEmpty').textContent = `${fullName(s)}: ${pegEmptyText(s)}`; return; }
+  const accent = css('--accent'), x = rows.map(r => r.label);
+  const vals = rows.map(r => r.peg == null ? null : Math.min(r.peg, PEG_CAP));
+  const lastActual = rows.map(r => !r.estimate).lastIndexOf(true);
+  // 실적 구간(실선)과 추정 구간(점선). 추정 선은 마지막 실적 점에서 이어 그린다
+  const part = keep => vals.map((v, i) => keep(i) ? v : null);
+  const common = {
+    type: 'scatter', mode: 'lines+markers+text', x, connectgaps: false, cliponaxis: false,
+    marker: { size: 9, color: accent, symbol: rows.map(r => r.peg > PEG_CAP ? 'triangle-up' : 'circle') },
+    text: rows.map(r => r.peg == null ? '' : r.peg.toFixed(2)), textposition: 'top center', textfont: { size: 11 },
+    customdata: rows.map(r => [r.per, r.g, r.peg]),
+    hovertemplate: '%{x}<br>PEG %{customdata[2]:.2f}<br>PER %{customdata[0]:.1f}배 · EPS 성장률 %{customdata[1]:+.1%}<extra></extra>',
+  };
+  const maxV = Math.max(1.5, ...vals.filter(v => v != null));
+  const traces = [{ ...common, y: part(i => i <= lastActual), name: 'PEG (실적)', line: { color: accent, width: 2 } }];
+  if (rows.some(r => r.estimate)) {
+    traces.push({ ...common, y: part(i => i >= Math.max(lastActual, 0)), name: 'PEG (추정, 선행)',
+      line: { color: accent, width: 2, dash: 'dot' }, marker: { ...common.marker, opacity: 0.5 },
+      text: rows.map((r, i) => i > lastActual && r.peg != null ? r.peg.toFixed(2) : '') });
+  }
+  Plotly.react('pegChart', traces, layout({
+    margin: { l: 60, r: 20, t: 30, b: 50 }, hovermode: 'closest',
+    xaxis: { type: 'category' }, yaxis: { title: { text: 'PEG' }, range: [0, Math.min(PEG_CAP, maxV) * 1.15], zeroline: true },
+    shapes: [
+      { type: 'rect', xref: 'paper', x0: 0, x1: 1, y0: 0, y1: 1, fillcolor: accent, opacity: 0.07, line: { width: 0 }, layer: 'below' },
+      { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 1, y1: 1, line: { color: css('--up'), dash: 'dot', width: 1.5 } },
+    ],
+    annotations: [
+      { xref: 'paper', x: 1, y: 1, xanchor: 'right', yanchor: 'bottom', showarrow: false, text: 'PEG 1 (1 아래 음영 = 성장에 비해 쌈)',
+        font: { size: 11, color: css('--up') } },
+      // PEG를 못 구한 해는 아래쪽에 이유를 적는다 (x는 카테고리 순번)
+      ...rows.map((r, i) => [i, r]).filter(([, r]) => r.peg == null).map(([i, r]) => ({
+        x: i, y: 0, yanchor: 'bottom', showarrow: false, text: r.reason, font: { size: 11, color: css('--muted') } })),
+    ],
+  }), CONFIG);
+}
+
+// ---- 적립식 투자 ----
+// 그 달의 마지막 평일 (휴장일은 모름)
+const lastWeekday = ym => {
+  const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
+// 달마다 한 번 사는 날의 인덱스
+function buyIndices(dates, mode) {
+  const out = [];
+  for (let i = 0; i < dates.length;) {
+    const ym = dates[i].slice(0, 7);
+    let j = i;
+    while (j < dates.length && dates[j].slice(0, 7) === ym) j++;  // [i, j) = 한 달치 거래일
+    if (mode === 'first') out.push(i);
+    else if (mode === 'mid') {
+      const k = dates.slice(i, j).findIndex(d => +d.slice(8) >= 15);
+      if (k >= 0) out.push(i + k);
+    } else if (j < dates.length || dates[j - 1] >= lastWeekday(ym)) {
+      out.push(j - 1);  // 분석 종료일이 월말 전이면 그 달은 아직 마지막 거래일이 오지 않았으므로 건너뜀
+    }
+    i = j;
+  }
+  return out;
+}
+
+// 돈이 들어간 날짜별 현금흐름의 연환산 수익률 (XIRR). 투입액은 음수, 마지막 평가금액은 양수.
+function xirr(flows) {
+  const t0 = Date.parse(flows[0][0]), T = (Date.parse(flows[flows.length - 1][0]) - t0) / 864e5 / 365.25;
+  // 모든 현금흐름을 마지막 날로 옮긴 합 (r이 커질수록 줄어든다)
+  const g = r => flows.reduce((a, [d, cf]) => a + cf * Math.pow(1 + r, T - (Date.parse(d) - t0) / 864e5 / 365.25), 0);
+  let lo = -0.9999, hi = 100;
+  if (g(lo) < 0 || g(hi) > 0) return null;
+  for (let n = 0; n < 200; n++) {
+    const mid = (lo + hi) / 2;
+    if (g(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+const dcaAmount = s => Math.max(0, s.currency === 'KRW' ? +$('dcaKrw').value || 0 : +$('dcaFx').value || 0);
+
+function dca(s) {
+  const { dates, prices } = s, amount = dcaAmount(s);
+  const buys = buyIndices(dates, $('dcaDay').value);
+  if (buys.length < 2 || !(amount > 0)) return null;
+  const start = buys[0], p0 = prices[start], last = prices[prices.length - 1];
+  let shares = 0, invested = 0, b = 0;
+  const x = [], value = [], cost = [];
+  for (let t = start; t < dates.length; t++) {
+    if (buys[b] === t) { shares += amount / prices[t]; invested += amount; b++; }
+    x.push(dates[t]); value.push(shares * prices[t]); cost.push(invested);
+  }
+  const total = invested, final = shares * last;
+  const lump = x.map((_, k) => total * prices[start + k] / p0);
+  // 평가손익률이 가장 나빴던 날 (투자금 대비)
+  let worst = 0, worstDate = null;
+  value.forEach((v, k) => { const r = v / cost[k] - 1; if (r < worst) { worst = r; worstDate = x[k]; } });
+  const years = (Date.parse(dates[dates.length - 1]) - Date.parse(dates[start])) / 864e5 / 365.25;
+  const flows = [...buys.map(i => [dates[i], -amount]), [dates[dates.length - 1], final]];
+  return {
+    amount, count: buys.length, from: dates[start], to: dates[dates.length - 1], invested: total, final,
+    ret: final / total - 1, irr: years >= 1 ? xirr(flows) : null, avgCost: total / shares, last,
+    lumpFinal: lump[lump.length - 1], lumpRet: last / p0 - 1, lumpCagr: years >= 1 ? Math.pow(last / p0, 1 / years) - 1 : null,
+    worst, worstDate, x, value, cost, lump,
+  };
+}
+
+function renderDca() {
+  if (!DATA) return;
+  const series = DATA.series;
+  $('dcaKrwLabel').hidden = !series.some(s => s.currency === 'KRW');
+  $('dcaFxLabel').hidden = !series.some(s => s.currency !== 'KRW');
+  const head = ['종목', '매수 기간', '매수 횟수', '총 투자금', '적립식 평가금액', '적립식 수익률', '연환산(IRR)',
+                '평균 매입단가', '현재가', '거치식 평가금액', '거치식 수익률', '더 나은 방식'];
+  const rows = series.map(s => {
+    const d = dca(s), cur = s.currency, m = v => fmtPrice(v, cur);
+    const name = `<td><b>${esc(fullName(s))}</b><span class="name">${esc(s.input)}</span></td>`;
+    if (!d) return `<tr>${name}<td colspan="11" style="text-align:left" class="hint">분석 기간이 너무 짧아 계산할 수 없습니다</td></tr>`;
+    const better = Math.abs(d.final - d.lumpFinal) < d.invested * 0.001 ? '비슷함' : d.final > d.lumpFinal ? '<b>적립식</b>' : '<b>거치식</b>';
+    return `<tr>${name}
+      <td>${d.from}<br>~ ${d.to}</td><td>${d.count}회</td><td>${m(d.invested)}</td><td>${m(d.final)}</td>
+      ${pctCell(d.ret)}${pctCell(d.irr)}
+      <td class="${d.avgCost < d.last ? 'up' : 'down'}">${m(d.avgCost)}</td><td>${m(d.last)}</td>
+      <td>${m(d.lumpFinal)}</td>${pctCell(d.lumpRet)}<td>${better}</td>
+    </tr>`;
+  }).join('');
+  $('dcaTable').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  renderDcaDetail(series[$('dcaSym').value]);
+}
+for (const id of ['dcaKrw', 'dcaFx']) $(id).addEventListener('input', renderDca);
+$('dcaDay').addEventListener('change', renderDca);
+$('dcaSym').addEventListener('change', () => {
+  renderDcaDetail(DATA.series[$('dcaSym').value]); countUp($('dcaStats')); drawIn('dcaChart');
+});
+
+function renderDcaDetail(s) {
+  const d = dca(s);
+  $('dcaEmpty').hidden = !!d;
+  $('dcaBody').hidden = !d;
+  if (!d) return;
+  const cur = s.currency, m = v => fmtPrice(v, cur), moneyFmt = cur === 'KRW' ? ',.0f' : ',.2f';
+  const gain = d.final - d.invested, diff = d.final - d.lumpFinal;
+  const stat = (k, v, sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  $('dcaStats').innerHTML = [
+    stat('총 투자금', m(d.invested), `매월 ${m(d.amount)} × ${d.count}회`),
+    stat('적립식 평가금액', m(d.final), `<span class="${cls(gain)}">${gain >= 0 ? '+' : ''}${m(gain)}</span> (${pct(d.ret, 1)})`),
+    stat('연환산 수익률 (IRR)', `<span class="${cls(d.irr)}">${pct(d.irr, 1)}</span>`, d.irr == null ? '매수 기간이 1년 미만' : '돈이 투자된 기간을 고려한 연평균'),
+    stat('평균 매입단가', m(d.avgCost), `현재가 ${m(d.last)}보다 ${d.avgCost < d.last ? '낮음' : '높음'} (${pct(d.last / d.avgCost - 1, 1)})`),
+    stat('거치식이었다면', m(d.lumpFinal), `${pct(d.lumpRet, 1)}${d.lumpCagr != null ? ` · 연 ${pct(d.lumpCagr, 1)}` : ''} · 적립식이 <span class="${cls(diff)}">${diff >= 0 ? '+' : ''}${m(diff)}</span>`),
+    stat('가장 나빴던 시점', `<span class="${cls(d.worst)}">${d.worstDate ? pct(d.worst, 1) : '손실 없음'}</span>`, d.worstDate ? `${d.worstDate} 투자금 대비 평가손익` : '평가금액이 투자금 아래로 내려간 적 없음'),
+  ].join('');
+
+  const accent = css('--accent');
+  Plotly.react('dcaChart', [
+    { x: d.x, y: d.cost, name: '누적 투자금', line: { color: css('--muted'), width: 1.5, dash: 'dot', shape: 'hv' } },
+    { x: d.x, y: d.value, name: `적립식 평가금액 (매월 ${m(d.amount)})`, line: { color: accent, width: 2 } },
+    { x: d.x, y: d.lump, name: `거치식 평가금액 (처음에 ${m(d.invested)})`, line: { color: '#e8590c', width: 1.6 } },
+  ].map(t => ({ ...t, type: 'scatter', mode: 'lines', hovertemplate: `%{y:${moneyFmt}}${cur === 'KRW' ? '원' : ' ' + cur}` })),
+  layout({ hovermode: 'x unified', yaxis: {
+    ...(cur === 'KRW' ? korAxis(Math.max(...d.value, ...d.lump, ...d.cost)) : { tickformat: ',.0f' }),
+    hoverformat: moneyFmt, rangemode: 'tozero',
+  } }), CONFIG);
+}
+
+// ---- 움직임 효과 (움직임 줄이기 설정이면 모두 끈다) ----
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// 상단 메뉴: 현재 섹션을 미끄러지는 알약 모양으로 표시, 붙으면 그림자, 아래에 스크롤 진행 막대
+let activeId = null, tocLock = 0;
+function setActive(id) {
+  activeId = id;
+  $('toc').querySelectorAll('a').forEach(a => a.classList.toggle('active', a.hash === '#' + id));
+  movePill();
+}
+function movePill() {
+  const pill = $('tocPill');
+  const a = activeId && $('toc').querySelector(`a[href="#${activeId}"]`);
+  if (!a || a.hidden || $('toc').hidden) { pill.style.opacity = 0; return; }
+  const first = pill.style.opacity !== '1';
+  if (first) pill.style.transition = 'none';   // 처음 나타날 때는 미끄러지지 않고 제자리에
+  pill.style.width = a.offsetWidth + 'px';
+  pill.style.height = a.offsetHeight + 'px';
+  pill.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
+  pill.style.opacity = 1;
+  if (first) { void pill.offsetWidth; pill.style.transition = ''; }
+}
+const tocObserver = new IntersectionObserver(entries => {
+  if (Date.now() < tocLock) return;   // 메뉴를 눌러 이동하는 동안에는 지나가는 섹션을 무시
+  for (const en of entries) if (en.isIntersecting) setActive(en.target.id);
+}, { rootMargin: '-60px 0px -70% 0px' });
+document.querySelectorAll('#results > section').forEach(sec => tocObserver.observe(sec));
+$('toc').addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  setActive(a.hash.slice(1));
+  tocLock = Date.now() + 1500;
+});
+addEventListener('scrollend', () => { tocLock = 0; });
+function updateToc() {
+  const toc = $('toc');
+  if (toc.hidden) return;
+  toc.classList.toggle('stuck', scrollY > 0 && toc.getBoundingClientRect().top <= 0.5);
+  const r = $('results').getBoundingClientRect(), span = r.height - innerHeight + 80;
+  const p = span > 0 ? Math.min(1, Math.max(0, (80 - r.top) / span)) : 1;
+  $('tocProgress').style.transform = `scaleX(${p})`;
+}
+let tocRaf = 0;
+addEventListener('scroll', () => { if (!tocRaf) tocRaf = requestAnimationFrame(() => { tocRaf = 0; updateToc(); }); }, { passive: true });
+addEventListener('resize', () => { movePill(); updateToc(); });
+
+// 섹션 카드: 화면에 들어올 때 아래에서 떠오른다 (한꺼번에 들어오면 차례로)
+const revealObs = new IntersectionObserver(entries => {
+  let k = 0;
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    en.target.style.setProperty('--d', (k++ * 0.08) + 's');
+    en.target.classList.add('in');
+    revealObs.unobserve(en.target);
+  }
+}, { rootMargin: '0px 0px -6% 0px' });
+function revealSections() {
+  movePill();
+  if (REDUCED) return;
+  document.querySelectorAll('#results > section').forEach(sec => {
+    sec.classList.remove('in');
+    sec.classList.add('reveal');
+    revealObs.unobserve(sec);
+    revealObs.observe(sec);
+  });
+}
+
+// 숫자 카운트업: 표시 형식(부호·쉼표·소수 자릿수)은 그대로 두고 0부터 최종 값까지 올린다
+const NUM_RE = /[+-]?\d[\d,]*(?:\.\d+)?/g;
+const ORIG_TEXT = new WeakMap();
+function fmtNum(orig, v) {
+  const dec = (orig.split('.')[1] || '').length;
+  let [i, f] = Math.abs(v).toFixed(dec).split('.');
+  if (orig.includes(',')) i = i.replace(/\B(?=(\d{3})+$)/g, ',');
+  const sign = orig[0] === '-' || orig[0] === '+' ? orig[0] : '';
+  return sign + i + (f ? '.' + f : '');
+}
+function countItems(el) {
+  const targets = el.tagName === 'TABLE' ? el.querySelectorAll('td.up, td.down') : el.querySelectorAll('.v');
+  const items = [];
+  for (const t of targets) {
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const orig = ORIG_TEXT.get(n) ?? n.nodeValue;
+      if (/\d/.test(orig)) { ORIG_TEXT.set(n, orig); items.push({ n, orig }); }
+    }
+  }
+  return items;
+}
+const paintCount = (items, e) => {
+  for (const it of items) if (it.n.isConnected)
+    it.n.nodeValue = e >= 1 ? it.orig : it.orig.replace(NUM_RE, m => fmtNum(m, parseFloat(m.replace(/,/g, '')) * e));
+};
+const countObs = new IntersectionObserver(entries => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    countObs.unobserve(en.target);
+    const items = countItems(en.target), t0 = performance.now(), dur = 950;
+    const step = now => {
+      const p = Math.min(1, (now - t0) / dur);
+      paintCount(items, p >= 1 ? 1 : 1 - Math.pow(1 - p, 3));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}, { threshold: 0.25 });
+function countUp(el) {
+  if (REDUCED || !el) return;
+  paintCount(countItems(el), 0);
+  countObs.unobserve(el);
+  countObs.observe(el);
+}
+
+// 차트 선 그리기: 화면에 들어오면 선이 왼쪽부터 그려지고, 채운 영역은 뒤따라 나타난다
+const drawObs = new IntersectionObserver(entries => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    drawObs.unobserve(en.target);
+    playDraw(en.target);
+  }
+}, { threshold: 0.3 });
+function drawIn(id) {
+  const el = $(id);
+  if (REDUCED || !el) return;
+  el.classList.add('pre-draw');
+  drawObs.unobserve(el);
+  drawObs.observe(el);
+}
+function playDraw(el) {
+  el.classList.remove('pre-draw');
+  el.querySelectorAll('.scatterlayer path.js-line').forEach((p, i) => {
+    const dashed = p.style.strokeDasharray && p.style.strokeDasharray !== 'none';
+    let len = 0;
+    try { len = p.getTotalLength(); } catch (_) {}
+    if (dashed || !len) {   // 점선은 대시 모양을 지키기 위해 서서히 나타나게만
+      p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 300, fill: 'backwards' });
+      return;
+    }
+    p.style.strokeDasharray = `${len} ${len}`;
+    const a = p.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
+      { duration: 1500, delay: i * 110, easing: 'cubic-bezier(.35,.6,.2,1)', fill: 'backwards' });
+    a.onfinish = a.oncancel = () => { p.style.strokeDasharray = ''; };
+  });
+  el.querySelectorAll('.scatterlayer path.js-fill').forEach(p =>
+    p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 500, fill: 'backwards' }));
+}
+
+const volBadge = v => !v ? '<span class="badge no">자료 없음</span>'
+  : v.surged ? `<span class="badge yes">예 · ${v.episodes.length}회</span>` : '<span class="badge no">아니오</span>';
+const fmtVol = v => v == null ? '-'
+  : v >= 1e8 ? (v / 1e8).toFixed(2) + '억'
+  : v >= 1e4 ? (v / 1e4).toFixed(1) + '만'
+  : Math.round(v).toLocaleString('ko-KR');
+const fmtRatio = r => r == null ? '-' : r.toFixed(2) + '배';
+
+function renderVolumeTable(series) {
+  const head = ['종목', '분석 구간', '2배 이상 급증', '급증 구간 (최고 배수)', '1년 중 최대 배수', '최근 한 달 평균(주)', '직전 한 달 대비', '1년 일평균(주)'];
+  const rows = series.map(s => {
+    const v = s.volume;
+    const name = `<td><b>${esc(fullName(s))}</b><span class="name">${esc(s.input)}</span></td>`;
+    if (!v) return `<tr>${name}<td>-</td><td>${volBadge(v)}</td><td colspan="5" style="text-align:left">거래량 데이터 없음</td></tr>`;
+    const eps = v.episodes.slice(-3).reverse().map(e =>
+      `${e.start === e.end ? e.start : `${e.start} ~ ${e.end}`} (${fmtRatio(e.peak)})`).join('<br>');
+    const more = v.episodes.length > 3 ? `<br><span class="hint">외 ${v.episodes.length - 3}회</span>` : '';
+    return `<tr>${name}
+      <td>${v.from_date}<br>~ ${v.to_date}</td>
+      <td>${volBadge(v)}</td>
+      <td>${eps ? eps + more : '-'}</td>
+      <td class="${v.max_ratio >= 2 ? 'up' : ''}">${fmtRatio(v.max_ratio)}<br><span class="hint">${v.max_ratio_date}</span></td>
+      <td>${fmtVol(v.latest_avg)}</td>
+      <td class="${v.latest_ratio >= 2 ? 'up' : ''}">${fmtRatio(v.latest_ratio)}</td>
+      <td>${fmtVol(v.year_avg)}</td>
+    </tr>`;
+  }).join('');
+  $('volTable').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+}
+
+// 'YYYY-MM-DD'를 시간 단위로 옮긴다 (하루짜리 급증 구간도 음영이 보이도록)
+const shiftHours = (d, h) => new Date(Date.parse(d + 'T00:00:00Z') + h * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+
+function renderVolume(s) {
+  const v = s.volume;
+  $('volEmpty').hidden = !!v;
+  $('volChart').hidden = !v;
+  if (!v) return;
+  const up = css('--up');
+  const traces = [
+    { type: 'bar', x: v.dates, y: v.volumes, name: '일별 거래량', marker: { color: css('--muted'), opacity: 0.45 },
+      hovertemplate: '%{y:,.0f}주' },
+    { type: 'scatter', mode: 'lines', x: v.dates, y: v.avg, name: '최근 21거래일 평균', line: { color: css('--accent'), width: 2 },
+      hovertemplate: '%{y:,.0f}주' },
+    { type: 'scatter', mode: 'lines', x: v.dates, y: v.ratio, name: '직전 한 달 대비 배수 (오른쪽 축)', yaxis: 'y2',
+      line: { color: '#e8590c', width: 1.6 }, hovertemplate: '%{y:.2f}배' },
+  ];
+  const shapes = [
+    { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y2', y0: 2, y1: 2, line: { color: up, dash: 'dot', width: 1.5 } },
+    ...v.episodes.map(e => ({
+      type: 'rect', xref: 'x', yref: 'paper', x0: shiftHours(e.start, -12), x1: shiftHours(e.end, 12), y0: 0, y1: 1,
+      fillcolor: up, opacity: 0.12, line: { width: 0 }, layer: 'below',
+    })),
+  ];
+  Plotly.react('volChart', traces, layout({
+    hovermode: 'x unified', bargap: 0.1, shapes, margin: { l: 70, r: 60, t: 20, b: 50 },
+    yaxis: { title: { text: '거래량(주)' }, ...korAxis(Math.max(...v.volumes)), rangemode: 'tozero' },
+    yaxis2: { overlaying: 'y', side: 'right', showgrid: false, rangemode: 'tozero', ticksuffix: '배',
+              range: [0, Math.max(2.5, v.max_ratio * 1.1)] },
+    annotations: [{ xref: 'paper', x: 0, yref: 'y2', y: 2, yanchor: 'bottom', xanchor: 'left', showarrow: false,
+                    text: '2배 기준선', font: { size: 11, color: up } }],
+  }), CONFIG);
+}
+
+$('csvBtn').addEventListener('click', () => {
+  const trailingKeys = ['1개월', '3개월', '6개월', 'YTD', '1년', '3년', '5년'];
+  const num = v => v == null ? '' : (v * 100).toFixed(2);
+  const rows = [['종목', '코드', '시작일', '종료일', '통화', '시작가', '현재가', '기간 수익률(%)', '연환산 CAGR(%)',
+                 '변동성(%)', '최대낙폭(%)', ...trailingKeys.map(k => k + '(%)'), '거래량 2배 급증(최근 1년)', '최대 배수',
+                 'S-RIM(10%씩 감소)', 'PER 방식', '증권사 목표주가', '적정주가(중앙값)', '현재가 대비(%)',
+                 '적립식 매월 투자금', '적립식 총 투자금', '적립식 평가금액', '적립식 수익률(%)', '적립식 연환산 IRR(%)', '거치식 수익률(%)',
+                 'EPS 실적 연평균 성장률(%)', '최근 실적 EPS 성장률', '다음 해 예상 EPS 성장률',
+                 `지금 PEG (${$('pegBasis').selectedOptions[0].textContent})`]];
+  const round = x => x == null ? '' : Math.round(x * 100) / 100;
+  for (const s of DATA.series) {
+    const m = s.summary, v = s.volume, val = valuation(s), d = dca(s), e = epsStats(s, 'Y');
+    const gText = x => !x ? '' : x.v != null ? (x.v * 100).toFixed(2) + '%' : x.text === '-' ? '' : x.text;
+    rows.push([fullName(s), s.input, m.start_date, m.end_date, s.currency, m.start_price, m.end_price,
+      num(m.total_return), num(m.cagr), num(m.volatility), num(m.max_drawdown), ...trailingKeys.map(k => num(m.trailing[k])),
+      !v ? '' : v.surged ? `예(${v.episodes.length}회)` : '아니오', v ? v.max_ratio.toFixed(2) : '',
+      round(val && val.srim[1]), round(val && val.per && val.per.mid), round(val && val.target && val.target.mean),
+      round(val && val.mid), num(val && val.gap),
+      round(d && d.amount), round(d && d.invested), round(d && d.final), num(d && d.ret), num(d && d.irr), num(d && d.lumpRet),
+      num(e.cagr), gText(e.lastG), gText(e.nextG), (() => { const p = pegNow(s); return p && p.peg != null ? p.peg.toFixed(2) : ''; })()]);
+  }
+  const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));  // BOM: 엑셀 한글 깨짐 방지
+  a.download = `수익률분석_${fmtDate(new Date())}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+function renderSummary(series) {
+  const trailingKeys = ['1개월', '3개월', '6개월', 'YTD', '1년', '3년', '5년'];
+  const head = ['종목', '기간', '시작가', '현재가', '기간 수익률', '연환산(CAGR)', '변동성(연)', '최대낙폭', ...trailingKeys, '거래량 급증'];
+  const rows = series.map(s => {
+    const m = s.summary;
+    return `<tr>
+      <td><b>${esc(fullName(s))}</b><span class="name" title="${esc(s.name)}">${esc(s.input)} · ${esc(s.name)}</span></td>
+      <td>${m.start_date}<br>~ ${m.end_date}</td>
+      <td>${fmtPrice(m.start_price, s.currency)}</td>
+      <td>${fmtPrice(m.end_price, s.currency)}</td>
+      ${pctCell(m.total_return)}${pctCell(m.cagr)}
+      <td>${m.volatility == null ? '-' : (m.volatility * 100).toFixed(1) + '%'}</td>
+      ${pctCell(m.max_drawdown)}
+      ${trailingKeys.map(k => pctCell(m.trailing[k])).join('')}
+      <td title="최근 1년 중 한 달 평균 거래량이 직전 한 달의 2배 이상이 된 적이 있는지">${volBadge(s.volume)}</td>
+    </tr>`;
+  }).join('');
+  $('summary').innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+}
+
+function renderCumulative(series) {
+  const traces = series.map((s, i) => ({
+    x: s.dates, y: s.prices.map(p => p / s.prices[0] - 1), name: `${label(s)} (${pct(s.summary.total_return, 1)})`,
+    type: 'scatter', mode: 'lines', line: { color: PALETTE[i % PALETTE.length], width: 1.8 },
+    hovertemplate: '%{y:+.1%}',
+  }));
+  Plotly.react('cumChart', traces, layout({ hovermode: 'x unified', yaxis: { tickformat: '+.0%' } }), CONFIG);
+}
+
+function renderYearly(series) {
+  const traces = series.map((s, i) => ({
+    x: s.yearly.map(r => r[0]), y: s.yearly.map(r => r[1]), name: label(s), type: 'bar',
+    marker: { color: PALETTE[i % PALETTE.length] }, hovertemplate: '%{x}: %{y:+.1%}',
+  }));
+  Plotly.react('yearChart', traces, layout({
+    barmode: 'group', hovermode: 'x unified', yaxis: { tickformat: '+.0%' }, xaxis: { type: 'category' },
+  }), CONFIG);
+}
+
+function divergingScale() {
+  return [[0, css('--down')], [0.5, css('--card')], [1, css('--up')]];
+}
+
+function renderMonthly(s) {
+  const years = [...new Set(s.monthly.map(r => r[0].slice(0, 4)))];
+  const z = years.map(() => Array(12).fill(null));
+  for (const [ym, v] of s.monthly) z[years.indexOf(ym.slice(0, 4))][+ym.slice(5) - 1] = v;
+  const text = z.map(row => row.map(v => v == null ? '' : (v * 100).toFixed(1)));
+  const maxAbs = Math.max(0.05, ...s.monthly.map(r => Math.abs(r[1])));
+  const height = Math.max(260, 60 + years.length * 30);
+  $('monthChart').style.height = height + 'px';
+  Plotly.react('monthChart', [{
+    type: 'heatmap', x: [...Array(12)].map((_, i) => `${i + 1}월`), y: years, z, text,
+    texttemplate: '%{text}', colorscale: divergingScale(), zmin: -maxAbs, zmax: maxAbs, xgap: 2, ygap: 2,
+    hovertemplate: '%{y}년 %{x}: %{z:+.2%}<extra></extra>', colorbar: { tickformat: '+.0%' },
+  }], layout({
+    height,
+    yaxis: { type: 'category', autorange: 'reversed', showgrid: false },
+    xaxis: { showgrid: false, side: 'top' }, margin: { l: 60, r: 20, t: 40, b: 20 },
+  }), CONFIG);
+}
+
+function renderCorrelation(c) {
+  $('corrCard').hidden = !c;
+  if (!c) return;
+  const height = Math.max(300, 120 + c.labels.length * 50);
+  $('corrChart').style.height = height + 'px';
+  $('corrSub').textContent = `공통 거래일 ${c.days.toLocaleString()}일의 일별 수익률 기준. 1에 가까울수록 같이 움직이고, 0에 가까울수록 서로 무관합니다. (한국·미국은 거래 시간이 달라 실제보다 낮게 나올 수 있습니다)`;
+  Plotly.react('corrChart', [{
+    type: 'heatmap', x: c.labels.map(nameOf), y: c.labels.map(nameOf), z: c.matrix, zmin: -1, zmax: 1,
+    colorscale: divergingScale(), texttemplate: '%{z:.2f}', xgap: 2, ygap: 2,
+    hovertemplate: '%{y} ↔ %{x}: %{z:.2f}<extra></extra>',
+  }], layout({
+    height,
+    yaxis: { type: 'category', autorange: 'reversed', showgrid: false, automargin: true },
+    xaxis: { type: 'category', showgrid: false, automargin: true },
+  }), CONFIG);
+}
+
+// 분석할 때의 예측 기간 (분석 뒤 선택을 바꿔도 결과와 맞게)
+const horizonText = () => [...$('horizon').options].find(o => +o.value === DATA.params.horizon)?.textContent || `${DATA.params.horizon}거래일`;
+// 표시 범위: 바깥 범위(%)와 안쪽 범위(바깥 - 40%p)의 양 끝 백분위수 키
+const ranges = () => {
+  const outer = +$('range').value, inner = outer - 40;
+  const ends = r => [String((100 - r) / 2), String((100 + r) / 2)];
+  return { outer, inner, o: ends(outer), i: ends(inner) };
+};
+const settingsText = p => `과거 상승률 ${Math.round(p.drift * 100)}% 반영 · ${p.recent_vol ? '최근 1년' : '분석 기간 전체'} 변동성`;
+$('range').addEventListener('change', () => {
+  if (!DATA) return;
+  renderForecast(DATA.series[$('fcSym').value]);
+  renderCalibration(lastCalibration);
+});
+
+function renderForecast(s) {
+  const f = s.forecast, p = DATA.params, R = ranges();
+  const methodText = p.method === 'gbm' ? '정규분포(GBM)' : '과거 수익률 재추출(부트스트랩)';
+  $('fcSub').textContent = `분석 기간의 일별 수익률로 ${horizonText()}(${p.horizon}거래일) 뒤의 가격을 ${p.sims.toLocaleString()}번 시뮬레이션했습니다 · 방식: ${methodText} · ${settingsText(p)}`;
+  $('fcEmpty').hidden = !!f;
+  $('fcBody').hidden = !f;
+  if (!f) return;
+
+  const last = s.prices[s.prices.length - 1], cur = s.currency, q = f.percentiles;
+  const price = r => fmtPrice(last * (1 + r), cur);
+  const annual = r => Math.pow(1 + r, 252 / p.horizon) - 1;
+  const rangeStat = ([lo, hi]) => [`${pct(q[lo], 0)} ~ ${pct(q[hi], 0)}`, `${price(q[lo])} ~ ${price(q[hi])}`];
+  $('fcStats').innerHTML = [
+    ['현재가', fmtPrice(last, cur), s.summary.end_date],
+    ['예상 중앙값', `<span class="${cls(q['50'])}">${pct(q['50'], 1)}</span>`, `${price(q['50'])} · 연 ${pct(annual(q['50']), 1)}`],
+    ['상승 확률', (f.prob_gain * 100).toFixed(0) + '%', `${horizonText()} 뒤 현재가보다 높을 확률`],
+    [`${R.inner}% 범위`, ...rangeStat(R.i)],
+    [`${R.outer}% 범위`, ...rangeStat(R.o)],
+  ].map(([k, v, sub]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join('');
+
+  // 팬 차트: 최근 실제 가격 + 시뮬레이션 분포 구간
+  const histN = Math.min(s.prices.length, Math.max(252, p.horizon));
+  const hx = s.dates.slice(-histN), hy = s.prices.slice(-histN);
+  const fx = [s.summary.end_date, ...f.dates];
+  const band = k => [last, ...f.bands[k].map(r => last * (1 + r))];
+  const accent = css('--accent');
+  const fill = a => accent.startsWith('#') ? accent + a : accent;
+  const priceFmt = cur === 'KRW' ? ',.0f' : ',.2f';
+  const traces = [
+    { x: hx, y: hy, name: '실제 가격', mode: 'lines', line: { color: css('--fg'), width: 1.5 } },
+    { x: fx, y: band(R.o[1]), name: `상위 ${R.o[0]}%`, mode: 'lines', line: { width: 0 }, showlegend: false },
+    { x: fx, y: band(R.o[0]), name: `${R.outer}% 범위 (하위 ${R.o[0]}%)`, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: fill('22') },
+    { x: fx, y: band(R.i[1]), name: `상위 ${R.i[0]}%`, mode: 'lines', line: { width: 0 }, showlegend: false },
+    { x: fx, y: band(R.i[0]), name: `${R.inner}% 범위 (하위 ${R.i[0]}%)`, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: fill('55') },
+    { x: fx, y: band('50'), name: '중앙값', mode: 'lines', line: { color: accent, width: 2, dash: 'dash' } },
+  ];
+  traces.forEach(t => { t.type = 'scatter'; t.hovertemplate = `%{y:${priceFmt}}`; });
+  Plotly.react('fanChart', traces, layout({ hovermode: 'x unified', yaxis: { tickformat: priceFmt } }), CONFIG);
+
+  Plotly.react('histChart', [{
+    type: 'histogram', x: f.final_returns, nbinsx: 60, marker: { color: accent },
+    hovertemplate: '%{x}: %{y}회<extra></extra>',
+  }], layout({
+    margin: { l: 50, r: 10, t: 30, b: 40 }, bargap: 0.05,
+    title: { text: `${horizonText()} 뒤 수익률 분포`, font: { size: 13 } },
+    xaxis: { tickformat: '+.0%', hoverformat: '+.1%' }, yaxis: { title: { text: '횟수' } },
+    shapes: [{ type: 'line', x0: 0, x1: 0, yref: 'paper', y0: 0, y1: 1, line: { color: css('--up'), dash: 'dot' } }],
+  }), CONFIG);
+
+  const b = s.backtest;
+  if (!b) {
+    $('backtest').innerHTML = '검증하려면 예측 기간보다 충분히 긴 분석 기간이 필요합니다. 기간을 늘려 보세요.';
+    return;
+  }
+  const lo = b.percentiles[R.o[0]], hi = b.percentiles[R.o[1]];
+  $('backtest').innerHTML = `<b>${b.from_date}</b>까지의 데이터만으로 같은 방법을 썼다면<br>
+     ${b.to_date}의 수익률은 ${R.outer}% 확률로 <b>${pct(lo, 1)} ~ ${pct(hi, 1)}</b> (중앙값 ${pct(b.percentiles['50'], 1)})로 예상됐습니다.<br>
+     실제 결과는 <b class="${cls(b.actual)}">${pct(b.actual, 1)}</b> 로
+     ${b.actual >= lo && b.actual <= hi ? `<b>${R.outer}% 범위 안</b>에 들었습니다` : `<b>${R.outer}% 범위를 벗어났습니다</b>`}
+     (시뮬레이션 결과 중 하위 ${(b.rank * 100).toFixed(0)}% 위치).<br>
+     <span class="hint">한 종목·한 번의 검증일 뿐입니다. 여러 종목으로 확인하려면 아래 나스닥 검증을 실행하세요.</span>`;
+}
+
+// ---- 나스닥 종목 검증 ----
+let lastCalibration = null, calTimer = null;
+
+function calibrationQuery(run) {
+  const p = DATA.params;
+  return new URLSearchParams({
+    horizon: p.horizon, method: p.method, drift: Math.round(p.drift * 100), vol: p.recent_vol ? 'recent' : 'full',
+    sample: $('calSample').value, run: run ? '1' : '0',
+  });
+}
+
+async function checkCalibration(run) {
+  clearTimeout(calTimer);
+  if (!DATA) return;
+  const query = calibrationQuery(run);
+  let st;
+  try {
+    const res = await fetch('/api/calibrate?' + query);
+    st = await res.json();
+    if (!res.ok) st = { state: 'error', error: st.error };
+  } catch (err) {
+    st = { state: 'error', error: err.message };
+  }
+  if (query.toString() !== calibrationQuery(run).toString()) return;  // 그 사이 설정이 바뀜
+  const running = st.state === 'running' || st.state === 'busy';
+  $('calBtn').disabled = running;
+  $('calProgress').hidden = !running;
+  if (running) {
+    const ratio = st.total ? st.done / st.total : 0;
+    $('calProgress').firstElementChild.style.width = (ratio * 100).toFixed(1) + '%';
+    $('calStatus').textContent = (st.state === 'busy' ? '다른 설정으로 검증하는 중입니다… ' : '검증하는 중입니다… ')
+      + (st.total ? `${st.done.toLocaleString()} / ${st.total.toLocaleString()}종목` : '나스닥 종목 목록을 받는 중');
+    calTimer = setTimeout(() => checkCalibration(false), 1000);
+  } else if (st.state === 'error') {
+    $('calStatus').textContent = '검증 실패: ' + st.error;
+  } else if (st.state === 'idle') {
+    $('calStatus').textContent = '현재 설정으로는 아직 검증하지 않았습니다.';
+  } else {
+    $('calStatus').textContent = `${st.result.created.replace('T', ' ')} 검증 결과`;
+  }
+  lastCalibration = st.state === 'done' ? st.result : null;
+  renderCalibration(lastCalibration);
+}
+$('calBtn').addEventListener('click', () => checkCalibration(true));
+$('calSample').addEventListener('change', () => checkCalibration(false));
+
+function renderCalibration(c) {
+  if (!c) { $('calResult').innerHTML = ''; return; }
+  const R = ranges();
+  const verdict = (hit, ideal) => {
+    const d = hit - ideal / 100;
+    return Math.abs(d) < 0.03 ? '적정'
+      : d < 0 ? `<span class="up">범위가 좁음 (실제가 범위 밖으로 더 자주 나감)</span>`
+      : '<span class="down">범위가 넓음 (실제보다 보수적)</span>';
+  };
+  const stat = (k, v, sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const rows = Object.keys(c.hit).map(Number).sort((a, b) => b - a).map(r => `<tr class="${r === R.outer || r === R.inner ? 'sel' : ''}">
+      <td>${r}% 범위</td><td>${r}%</td><td>${(c.hit[r] * 100).toFixed(1)}%</td><td style="text-align:left">${verdict(c.hit[r], r)}</td></tr>`).join('');
+  $('calResult').innerHTML = `
+    <div class="stats">
+      ${stat(`${R.outer}% 범위가 맞을 확률`, (c.hit[R.outer] * 100).toFixed(1) + '%', `실제 수익률이 ${R.outer}% 범위 안에 든 비율 (이상적이면 ${R.outer}%)`)}
+      ${stat(`${R.inner}% 범위가 맞을 확률`, (c.hit[R.inner] * 100).toFixed(1) + '%', `이상적이면 ${R.inner}%`)}
+      ${stat('상승/하락 방향 적중률', (c.direction * 100).toFixed(1) + '%', '예상 중앙값과 실제 수익률의 부호가 같은 비율')}
+      ${stat('검증 규모', `${c.stocks.toLocaleString()}종목`, `${c.tests.toLocaleString()}회 (종목당 최대 ${c.points}개 시점) · 나스닥 보통주 ${c.universe.toLocaleString()}개 중 ${c.sampled.toLocaleString()}개 선택`)}
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>예측 범위</th><th>이상적인 적중률</th><th>실제 적중률</th><th style="text-align:left">판단</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="hint">90% 범위 기준으로 실제 수익률이 범위 아래로 벗어난 경우 ${(c.below * 100).toFixed(1)}%, 위로 벗어난 경우 ${(c.above * 100).toFixed(1)}%.
+      현재 상장된 종목만 대상이라 상장폐지된 종목은 빠져 있어, 실제보다 결과가 좋게 나올 수 있습니다.
+      데이터를 받지 못했거나 상장 기간이 짧은 종목 ${c.skipped.toLocaleString()}개는 제외했습니다.</p>`;
+}
+</script>
+
+<!-- 첫 화면 3D 배경: 흐르는 주가 곡선과 물결치는 점 지형 (불러오지 못하면 배경 없이 그대로 동작) -->
+<script type="module">
+const hero = document.getElementById('hero');
+const canvas = document.getElementById('heroCanvas');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+try {
+  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js');
+  initHero(THREE);
+} catch (err) {
+  console.warn('3D 배경을 불러오지 못했습니다:', err);
+}
+
+function initHero(THREE) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  const lookAt = new THREE.Vector3(1.5, 1.0, -4);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+
+  // 물결치는 점 지형
+  const GX = 150, GZ = 34;
+  const gpos = new Float32Array(GX * GZ * 3);
+  for (let i = 0; i < GX; i++) for (let j = 0; j < GZ; j++) {
+    const k = (i * GZ + j) * 3;
+    gpos[k] = -30 + i * 60 / (GX - 1);
+    gpos[k + 2] = -24 + j * 24 / (GZ - 1);
+  }
+  const gGeo = new THREE.BufferGeometry();
+  gGeo.setAttribute('position', new THREE.BufferAttribute(gpos, 3));
+  const gMat = new THREE.PointsMaterial({ size: 0.055, transparent: true, depthWrite: false });
+  scene.add(new THREE.Points(gGeo, gMat));
+
+  // 빛나는 머리 점 텍스처
+  const tc = document.createElement('canvas');
+  tc.width = tc.height = 64;
+  const g2 = tc.getContext('2d'), grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.18, 'rgba(255,255,255,.9)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,.25)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g2.fillStyle = grad;
+  g2.fillRect(0, 0, 64, 64);
+  const glow = new THREE.CanvasTexture(tc);
+
+  // 주가처럼 움직이는 곡선 (평균으로 돌아가는 랜덤워크) — 오른쪽 끝에서 새 값이 생기며 왼쪽으로 흐른다
+  const N = 170, DX = 0.16, SPEED = 5;
+  const defs = [
+    { z: -1, base: 0.6, vol: 0.10, color: '--up', alpha: 1 },
+    { z: -4, base: -0.2, vol: 0.08, color: '--accent', alpha: 0.85 },
+    { z: -7, base: 1.2, vol: 0.11, color: '--down', alpha: 0.65 },
+    { z: -10, base: 0.2, vol: 0.09, color: '--up', alpha: 0.45 },
+    { z: -13, base: 1.0, vol: 0.10, color: '--accent', alpha: 0.35 },
+  ];
+  const lines = defs.map(d => {
+    const step = v => v + (d.base - v) * 0.04 + d.vol * gauss();
+    const vals = [d.base];
+    for (let i = 1; i < N; i++) vals.push(step(vals[i - 1]));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((N + 1) * 4), 4));
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+    const line = new THREE.Line(geo, mat);
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false }));
+    head.scale.setScalar(0.75);
+    scene.add(line, head);
+    return { d, step, vals, next: step(vals[N - 1]), frac: 0, geo, head, headX: 6 };
+  });
+
+  function applyTheme() {
+    gMat.color.set(css('--muted'));
+    gMat.opacity = dark() ? 0.5 : 0.6;
+    for (const L of lines) {
+      const c = new THREE.Color(css(L.d.color)), col = L.geo.attributes.color;
+      for (let i = 0; i <= N; i++) {
+        const a = Math.pow(i / N, 1.6) * L.d.alpha;   // 왼쪽으로 갈수록 흐려진다
+        col.setXYZW(i, c.r, c.g, c.b, a);
+      }
+      col.needsUpdate = true;
+      L.head.material.color.copy(c);
+      L.head.material.opacity = L.d.alpha;
+      L.head.material.blending = dark() ? THREE.AdditiveBlending : THREE.NormalBlending;
+    }
+    render();
+  }
+
+  function update(dt, t) {
+    const p = gGeo.attributes.position.array;
+    for (let k = 0; k < p.length; k += 3) {
+      const x = p[k], z = p[k + 2];
+      p[k + 1] = -1.9 + 0.32 * Math.sin(x * 0.32 + t * 0.55) * Math.cos(z * 0.38 + t * 0.35) + 0.16 * Math.sin(x * 0.8 - z * 0.3 + t * 0.9);
+    }
+    gGeo.attributes.position.needsUpdate = true;
+    for (const L of lines) {
+      L.frac += dt * SPEED;
+      while (L.frac >= 1) { L.frac -= 1; L.vals.shift(); L.vals.push(L.next); L.next = L.step(L.next); }
+      const pos = L.geo.attributes.position, z = L.d.z;
+      for (let i = 0; i < N; i++) pos.setXYZ(i, L.headX - (N - 1 - i + L.frac) * DX, L.vals[i], z);
+      const hy = L.vals[N - 1] + (L.next - L.vals[N - 1]) * L.frac;
+      pos.setXYZ(N, L.headX, hy, z);
+      pos.needsUpdate = true;
+      L.head.position.set(L.headX, hy, z);
+    }
+  }
+
+  // 마우스를 따라 카메라가 살짝 움직인다 (시차 효과)
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+  addEventListener('pointermove', e => { mouse.tx = e.clientX / innerWidth - 0.5; mouse.ty = e.clientY / innerHeight - 0.5; }, { passive: true });
+  function placeCamera(t) {
+    mouse.x += (mouse.tx - mouse.x) * 0.05;
+    mouse.y += (mouse.ty - mouse.y) * 0.05;
+    camera.position.set(Math.sin(t * 0.12) * 0.6 + mouse.x * 1.4, 2.0 - mouse.y * 0.8, 12);
+    camera.lookAt(lookAt);
+  }
+  function render() { renderer.render(scene, camera); }
+
+  // 가로 시야각을 일정하게 유지해 창 너비와 상관없이 곡선의 머리가 오른쪽에 보이게 한다
+  function resize() {
+    const w = hero.clientWidth, h = hero.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(72) / 2) / camera.aspect) * 180 / Math.PI;
+    camera.updateProjectionMatrix();
+    for (const L of lines) {
+      const dist = 12 - L.d.z;
+      L.headX = 1.5 + Math.tan(THREE.MathUtils.degToRad(36)) * dist * 0.55;
+    }
+    if (!running) { update(0, clock); placeCamera(clock); render(); }
+  }
+
+  let running = false, visible = true, last = 0, clock = 0;
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    clock += dt;
+    update(dt, clock);
+    placeCamera(clock);
+    render();
+    requestAnimationFrame(loop);
+  }
+  function setRunning() {
+    const want = !reduced && visible && !document.hidden;
+    if (want && !running) { running = true; last = performance.now(); requestAnimationFrame(loop); }
+    else if (!want) running = false;
+  }
+  // 첫 화면이 보이지 않거나 창이 최소화되면 멈춰서 CPU·GPU를 아낀다
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; setRunning(); }).observe(hero);
+  document.addEventListener('visibilitychange', setRunning);
+  new ResizeObserver(resize).observe(hero);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+  resize();
+  applyTheme();
+  setRunning();
+}
+</script>
+</body>
+</html>
