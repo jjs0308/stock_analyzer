@@ -898,8 +898,10 @@ function epsStats(s, freq = epsFreq()) {
   return { rows, first, last, cagr, lastG: last && last.g, nextG: est[0] && est[0].g, next: est[0] };
 }
 
+const SEC_MISSING_TEXT = '미국 종목 EPS는 SEC 연락처 설정이 필요합니다. 명령 프롬프트에서 setx STOCK_ANALYZER_SEC_CONTACT "내 이메일" 을 실행한 뒤 앱을 다시 켜세요. (README 참고)';
 const epsEmptyText = s => !s.fundamentals ? '지수·ETF는 EPS가 없습니다 (또는 재무 지표 조회 실패).'
   : /^\d[0-9A-Z]{5}$/.test(s.input) ? 'EPS 이력을 불러오지 못했습니다.'
+  : s.fundamentals.sec_missing ? SEC_MISSING_TEXT
   : 'SEC 공시에서 EPS를 찾지 못했습니다 (외국 기업의 20-F 공시, ETF 등은 제외되거나 SEC 응답 실패).';
 
 function renderEpsTable(series) {
@@ -1017,7 +1019,8 @@ function pegNow(s, rows = pegRows(s)) {
 
 const pegText = r => r.peg == null ? `<span class="hint">${r.reason || '-'}</span>` : r.peg < 1 ? `<b>${r.peg.toFixed(2)}</b>` : r.peg.toFixed(2);
 const pegSub = r => `${r.per == null ? '-' : r.per.toFixed(1) + '배'} · ${r.g == null ? '-' : pct(r.g, 0)}`;  // PER · EPS 성장률
-const pegEmptyText = s => !s.fundamentals ? '지수·ETF는 PEG를 계산할 수 없습니다.' : 'EPS 이력이 없어 PEG를 계산할 수 없습니다.';
+const pegEmptyText = s => !s.fundamentals ? '지수·ETF는 PEG를 계산할 수 없습니다.'
+  : s.fundamentals.sec_missing ? SEC_MISSING_TEXT : 'EPS 이력이 없어 PEG를 계산할 수 없습니다.';
 
 function renderPegTable(series) {
   const all = series.map(s => pegRows(s));

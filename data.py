@@ -600,6 +600,7 @@ def _fundamentals_us(code):
             warning = "네이버의 EPS·BPS가 현재 주가와 단위가 맞지 않아(다른 주식 종류 기준 등) PER·S-RIM 계산에서 제외했습니다."
     return {
         "warning": warning,
+        "sec_missing": not SEC_CONTACT,  # 화면에서 'SEC 연락처 설정 필요' 안내를 띄운다
         "eps_history": eps_history,
         "eps_quarterly": eps_quarterly,
         "monthly_close": _monthly_close(code) if eps_history else {},
